@@ -1,0 +1,131 @@
+use std::collections::HashSet;
+
+use rust_apt::cache::{Cache, PackageSort};
+use rust_apt::package::Package;
+use solanum_common::words::t;
+
+use crate::packages::{kept, open, said};
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Plan {
+    pub installs: Vec<String>,
+    pub brings: Vec<String>,
+    pub removes: Vec<String>,
+    pub with: Vec<String>,
+    pub freed: Vec<String>,
+    pub kept: Vec<String>,
+    pub unknown: Vec<String>,
+    pub download: u64,
+    pub space: i64,
+}
+
+fn garbage(cache: &Cache) -> Result<HashSet<String>, String> {
+    let installed = cache
+        .packages(&PackageSort::default().installed())
+        .map_err(|error| t("apt's packages can't be listed: %s", &[&said(&error)]))?;
+    Ok(installed
+        .filter(|package| !package.marked_delete() && cache.depcache().is_garbage(package))
+        .map(|package| package.fullname(true))
+        .collect())
+}
+
+fn marked(cache: &Cache, which: impl Fn(&Package) -> bool) -> Result<Vec<String>, String> {
+    let all = cache
+        .packages(&PackageSort::default().names())
+        .map_err(|error| t("apt's packages can't be listed: %s", &[&said(&error)]))?;
+    Ok(all
+        .filter(which)
+        .map(|package| package.fullname(true))
+        .collect())
+}
+
+impl Plan {
+    pub fn gone(&self) -> Vec<String> {
+        [&self.removes, &self.with, &self.freed]
+            .into_iter()
+            .flatten()
+            .cloned()
+            .collect()
+    }
+
+    pub fn extra(&self) -> Vec<String> {
+        [&self.with, &self.freed]
+            .into_iter()
+            .flatten()
+            .cloned()
+            .collect()
+    }
+
+    fn mark(&mut self, cache: &Cache, install: &[String], remove: &[String]) {
+        for name in remove {
+            match cache.get(name) {
+                Some(package) if package.is_installed() && kept(&package) => {
+                    self.kept.push(name.clone());
+                }
+                Some(package) if package.is_installed() => {
+                    package.mark_delete(false);
+                    package.protect();
+                    self.removes.push(name.clone());
+                }
+                Some(_) => {}
+                None => self.unknown.push(name.clone()),
+            }
+        }
+        for name in install {
+            match cache.get(name) {
+                Some(package) if package.candidate().is_some() => {
+                    if !package.is_installed() || package.is_upgradable() {
+                        package.mark_install(true, true);
+                        package.protect();
+                        self.installs.push(name.clone());
+                    }
+                }
+                _ => self.unknown.push(name.clone()),
+            }
+        }
+    }
+
+    fn settle(&mut self, cache: &Cache, before: &HashSet<String>) -> Result<(), String> {
+        let asked: HashSet<&String> = self.removes.iter().chain(&self.installs).collect();
+        let others = |names: Vec<String>| -> Vec<String> {
+            names
+                .into_iter()
+                .filter(|name| !asked.contains(name))
+                .collect()
+        };
+        let with = others(marked(cache, |package| package.marked_delete())?);
+        let brings = others(marked(cache, |package| package.marked_install())?);
+        let mut freed: Vec<String> = garbage(cache)?.difference(before).cloned().collect();
+        freed.sort();
+        for name in &freed {
+            if let Some(package) = cache.get(name) {
+                package.mark_delete(false);
+            }
+        }
+        (self.with, self.brings, self.freed) = (with, brings, freed);
+        self.kept = marked(cache, |package| package.marked_delete() && kept(package))?;
+        self.download = cache.depcache().download_size();
+        self.space = match cache.depcache().disk_size() {
+            rust_apt::util::DiskSpace::Require(bytes) => bytes as i64,
+            rust_apt::util::DiskSpace::Free(bytes) => -(bytes as i64),
+        };
+        Ok(())
+    }
+
+    pub fn make(install: &[String], remove: &[String]) -> Result<Plan, String> {
+        let opened = open()?;
+        let cache = &opened.cache;
+        let mut plan = Plan::default();
+        let before = garbage(cache)?;
+        plan.mark(cache, install, remove);
+        let nothing = plan.installs.is_empty() && plan.removes.is_empty();
+        if nothing || !plan.kept.is_empty() {
+            return Ok(plan);
+        }
+        cache
+            .resolve(true)
+            .map_err(|error| t("apt can't plan this: %s", &[&said(&error)]))?;
+        plan.settle(cache, &before)?;
+        Ok(plan)
+    }
+}
