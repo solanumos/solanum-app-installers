@@ -2,6 +2,7 @@ use std::fmt;
 use std::sync::OnceLock;
 
 use regex::Regex;
+use serde::{Serialize, Serializer};
 
 pub const MOST: usize = 100;
 const ID: &str = "[a-z0-9][a-z0-9-]{0,39}";
@@ -127,5 +128,17 @@ impl fmt::Display for Key {
 impl fmt::Display for Change {
     fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
         write!(formatter, "{}:{}", self.act.word(), self.key)
+    }
+}
+
+impl Serialize for Key {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
+    }
+}
+
+impl Serialize for Change {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
     }
 }
