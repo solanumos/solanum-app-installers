@@ -10,3 +10,4 @@ publish = false
 
 [workspace.dependencies]
 solanum-common = { path = "../solanum-common" }
+regex = "1.11.1"
