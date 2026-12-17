@@ -16,6 +16,7 @@ pub mod parts;
 pub mod plan;
 pub mod preview;
 pub mod releases;
+pub mod runner;
 pub mod search;
 pub mod sizes;
 pub mod store;
