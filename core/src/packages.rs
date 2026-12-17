@@ -91,7 +91,7 @@ impl Opened {
             .packages(&sort)
             .map_err(|error| t("apt's packages can't be listed: %s", &[&said(&error)]))?;
         let found: Vec<_> = found.filter(|package| package.arch() == native).collect();
-        let needed = self.needed(&found);
+        let needed = self.needed()?;
         let mut listed: Vec<(u64, Package)> = Vec::new();
         let mut versions = Vec::with_capacity(found.len());
         for package in &found {
@@ -118,10 +118,12 @@ impl Opened {
         Ok(all)
     }
 
-    fn needed(&self, found: &[Found]) -> HashSet<String> {
-        let mut needed: HashSet<String> = found
-            .iter()
-            .filter(|package| package.is_installed() && kept(package))
+    pub(crate) fn needed(&self) -> Result<HashSet<String>, String> {
+        let mut needed: HashSet<String> = self
+            .cache
+            .packages(&PackageSort::default().installed())
+            .map_err(|error| t("apt's packages can't be listed: %s", &[&said(&error)]))?
+            .filter(kept)
             .map(|package| package.name().to_string())
             .collect();
         let mut waiting: Vec<String> = needed.iter().cloned().collect();
@@ -132,7 +134,7 @@ impl Opened {
                 }
             }
         }
-        needed
+        Ok(needed)
     }
 
     pub(crate) fn native(&self) -> String {

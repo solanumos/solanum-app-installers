@@ -122,9 +122,15 @@ impl Plan {
         if nothing || !plan.kept.is_empty() {
             return Ok(plan);
         }
-        cache
-            .resolve(true)
-            .map_err(|error| t("apt can't plan this: %s", &[&said(&error)]))?;
+        if let Err(error) = cache.resolve(true) {
+            let needed = opened.needed()?;
+            plan.kept = plan.removes.clone();
+            plan.kept.retain(|name| needed.contains(name));
+            return match plan.kept.is_empty() {
+                true => Err(t("apt can't plan this: %s", &[&said(&error)])),
+                false => Ok(plan),
+            };
+        }
         plan.settle(cache, &before)?;
         Ok(plan)
     }
