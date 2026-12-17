@@ -1,8 +1,8 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use rust_apt::cache::{Cache, PackageSort};
-use rust_apt::package::Version;
+use rust_apt::package::{Package as Found, Version};
 use rust_apt::util::Exception;
 use solanum_common::words::t;
 
@@ -17,6 +17,7 @@ pub struct Package {
     pub version: String,
     pub installed: bool,
     pub held: bool,
+    pub needed: bool,
     pub size: u64,
     pub download: u64,
 }
@@ -55,6 +56,32 @@ fn place(version: &Version) -> u64 {
         .map_or(u64::MAX, |file| file.index())
 }
 
+pub(crate) fn kept(package: &Found) -> bool {
+    package.name().starts_with("solanum") || package.is_essential()
+}
+
+fn only_holders(package: &Found) -> Vec<String> {
+    let Some(version) = package.installed() else {
+        return Vec::new();
+    };
+    let mut only = Vec::new();
+    for dependency in version.dependencies().into_iter().flatten() {
+        let mut holders: Vec<String> = dependency
+            .base_deps
+            .iter()
+            .flat_map(|base| base.all_targets())
+            .filter(|target| target.is_installed())
+            .map(|target| target.parent_pkg().name().to_string())
+            .collect();
+        holders.sort();
+        holders.dedup();
+        if holders.len() == 1 {
+            only.append(&mut holders);
+        }
+    }
+    only
+}
+
 impl Opened {
     fn packages(&self) -> Result<Vec<Package>, String> {
         let native = self.native();
@@ -63,8 +90,9 @@ impl Opened {
             .cache
             .packages(&sort)
             .map_err(|error| t("apt's packages can't be listed: %s", &[&said(&error)]))?;
-        let mut listed: Vec<(u64, Package)> = Vec::new();
         let found: Vec<_> = found.filter(|package| package.arch() == native).collect();
+        let needed = self.needed(&found);
+        let mut listed: Vec<(u64, Package)> = Vec::new();
         let mut versions = Vec::with_capacity(found.len());
         for package in &found {
             if let Some(version) = package.installed().or_else(|| package.candidate()) {
@@ -79,6 +107,7 @@ impl Opened {
                 version: version.version().to_string(),
                 installed: package.is_installed(),
                 held: package.is_installed() && package.selected_state() == HELD,
+                needed: needed.contains(package.name()),
                 size: version.installed_size(),
                 download: version.size(),
             };
@@ -87,6 +116,23 @@ impl Opened {
         let mut all: Vec<Package> = listed.into_iter().map(|(_, package)| package).collect();
         all.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(all)
+    }
+
+    fn needed(&self, found: &[Found]) -> HashSet<String> {
+        let mut needed: HashSet<String> = found
+            .iter()
+            .filter(|package| package.is_installed() && kept(package))
+            .map(|package| package.name().to_string())
+            .collect();
+        let mut waiting: Vec<String> = needed.iter().cloned().collect();
+        while let Some(name) = waiting.pop() {
+            for holder in self.cache.get(&name).iter().flat_map(only_holders) {
+                if needed.insert(holder.clone()) {
+                    waiting.push(holder);
+                }
+            }
+        }
+        needed
     }
 
     pub(crate) fn native(&self) -> String {
