@@ -12,3 +12,4 @@ publish = false
 solanum-common = { path = "../solanum-common" }
 regex = "1.11.1"
 libc = "0.2.169"
+sha2 = "0.10.8"
