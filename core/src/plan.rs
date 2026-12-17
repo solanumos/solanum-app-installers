@@ -7,12 +7,20 @@ use solanum_common::words::t;
 use crate::packages::{kept, open, said};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Wish {
+    pub install: Vec<String>,
+    pub remove: Vec<String>,
+    pub loose: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Plan {
     pub installs: Vec<String>,
     pub brings: Vec<String>,
     pub removes: Vec<String>,
     pub with: Vec<String>,
     pub freed: Vec<String>,
+    pub stays: Vec<String>,
     pub kept: Vec<String>,
     pub unknown: Vec<String>,
     pub download: u64,
@@ -56,8 +64,14 @@ impl Plan {
             .collect()
     }
 
-    fn mark(&mut self, cache: &Cache, install: &[String], remove: &[String]) {
-        for name in remove {
+    fn mark(&mut self, cache: &Cache, wish: &Wish) {
+        for name in &wish.loose {
+            if let Some(package) = cache.get(name).filter(|found| found.is_installed()) {
+                package.mark_auto(true);
+                self.stays.push(name.clone());
+            }
+        }
+        for name in &wish.remove {
             match cache.get(name) {
                 Some(package) if package.is_installed() && kept(&package) => {
                     self.kept.push(name.clone());
@@ -71,7 +85,7 @@ impl Plan {
                 None => self.unknown.push(name.clone()),
             }
         }
-        for name in install {
+        for name in &wish.install {
             match cache.get(name) {
                 Some(package) if package.candidate().is_some() => {
                     if !package.is_installed() || package.is_upgradable() {
@@ -97,6 +111,8 @@ impl Plan {
         let brings = others(marked(cache, |package| package.marked_install())?);
         let mut freed: Vec<String> = garbage(cache)?.difference(before).cloned().collect();
         freed.sort();
+        self.stays
+            .retain(|name| !freed.contains(name) && !with.contains(name));
         for name in &freed {
             if let Some(package) = cache.get(name) {
                 package.mark_delete(false);
@@ -112,12 +128,12 @@ impl Plan {
         Ok(())
     }
 
-    pub fn make(install: &[String], remove: &[String]) -> Result<Plan, String> {
+    pub fn make(wish: &Wish) -> Result<Plan, String> {
         let opened = open()?;
         let cache = &opened.cache;
         let mut plan = Plan::default();
         let before = garbage(cache)?;
-        plan.mark(cache, install, remove);
+        plan.mark(cache, wish);
         let nothing = plan.installs.is_empty() && plan.removes.is_empty();
         if nothing || !plan.kept.is_empty() {
             return Ok(plan);
