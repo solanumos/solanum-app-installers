@@ -8,3 +8,4 @@ publish.workspace = true
 [dependencies]
 solanum-common.workspace = true
 regex.workspace = true
+libc.workspace = true
