@@ -1,0 +1,120 @@
+use std::collections::HashMap;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use rust_apt::cache::{Cache, PackageSort};
+use rust_apt::package::Version;
+use rust_apt::util::Exception;
+use solanum_common::words::t;
+
+const HELD: u8 = 2;
+
+static READING: Mutex<()> = Mutex::new(());
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Package {
+    pub name: String,
+    pub summary: String,
+    pub version: String,
+    pub installed: bool,
+    pub held: bool,
+    pub size: u64,
+    pub download: u64,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Packages {
+    pub all: Vec<Package>,
+    at: HashMap<String, usize>,
+}
+
+pub(crate) struct Opened {
+    pub(crate) cache: Cache,
+    _reading: MutexGuard<'static, ()>,
+}
+
+pub(crate) fn open() -> Result<Opened, String> {
+    let reading = READING.lock().unwrap_or_else(PoisonError::into_inner);
+    let cache = Cache::new::<&str>(&[])
+        .map_err(|error| t("apt's list of packages can't be read: %s", &[&said(&error)]))?;
+    Ok(Opened {
+        cache,
+        _reading: reading,
+    })
+}
+
+pub(crate) fn said(error: &Exception) -> String {
+    let text = error.what().replace(['\n', '\t'], " ");
+    let text = text.trim().trim_start_matches("E:").trim_end_matches(';');
+    text.trim().to_string()
+}
+
+fn place(version: &Version) -> u64 {
+    version
+        .description_files()
+        .and_then(|mut files| files.next())
+        .map_or(u64::MAX, |file| file.index())
+}
+
+impl Opened {
+    fn packages(&self) -> Result<Vec<Package>, String> {
+        let native = self.native();
+        let sort = PackageSort::default();
+        let found = self
+            .cache
+            .packages(&sort)
+            .map_err(|error| t("apt's packages can't be listed: %s", &[&said(&error)]))?;
+        let mut listed: Vec<(u64, Package)> = Vec::new();
+        let found: Vec<_> = found.filter(|package| package.arch() == native).collect();
+        let mut versions = Vec::with_capacity(found.len());
+        for package in &found {
+            if let Some(version) = package.installed().or_else(|| package.candidate()) {
+                versions.push((place(&version), package, version));
+            }
+        }
+        versions.sort_by_key(|(place, ..)| *place);
+        for (place, package, version) in versions {
+            let listing = Package {
+                name: package.name().to_string(),
+                summary: version.summary().unwrap_or_default(),
+                version: version.version().to_string(),
+                installed: package.is_installed(),
+                held: package.is_installed() && package.selected_state() == HELD,
+                size: version.installed_size(),
+                download: version.size(),
+            };
+            listed.push((place, listing));
+        }
+        let mut all: Vec<Package> = listed.into_iter().map(|(_, package)| package).collect();
+        all.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(all)
+    }
+
+    pub(crate) fn native(&self) -> String {
+        let config = rust_apt::config::Config::new();
+        config
+            .get_architectures()
+            .into_iter()
+            .next()
+            .unwrap_or_default()
+    }
+}
+
+impl Packages {
+    pub fn read() -> Result<Packages, String> {
+        let all = open()?.packages()?;
+        let at = all
+            .iter()
+            .enumerate()
+            .map(|(at, package)| (package.name.clone(), at))
+            .collect();
+        Ok(Packages { all, at })
+    }
+
+    pub fn get(&self, name: &str) -> Option<&Package> {
+        self.at.get(name).and_then(|at| self.all.get(*at))
+    }
+
+    pub fn installed(&self, name: &str) -> bool {
+        self.get(name).is_some_and(|package| package.installed)
+    }
+}
