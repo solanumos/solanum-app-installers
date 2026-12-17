@@ -9,8 +9,7 @@ use crate::packages::{kept, open, said};
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Wish {
     pub install: Vec<String>,
-    pub remove: Vec<String>,
-    pub loose: Vec<String>,
+    pub remove: Vec<Vec<String>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -64,38 +63,38 @@ impl Plan {
             .collect()
     }
 
-    fn mark(&mut self, cache: &Cache, wish: &Wish) {
-        for name in &wish.loose {
-            if let Some(package) = cache.get(name).filter(|found| found.is_installed()) {
-                package.mark_auto(true);
-                self.stays.push(name.clone());
-            }
+    fn mark_removal(&mut self, cache: &Cache, names: &[String]) {
+        let unknown = names.iter().filter(|name| cache.get(name).is_none());
+        self.unknown.extend(unknown.cloned());
+        let mut there: Vec<Package> = names
+            .iter()
+            .filter_map(|name| cache.get(name))
+            .filter(|package| package.is_installed())
+            .collect();
+        for package in there.drain(1.min(there.len())..) {
+            package.mark_auto(true);
+            self.stays.push(package.name().to_string());
         }
-        for name in &wish.remove {
-            match cache.get(name) {
-                Some(package) if package.is_installed() && kept(&package) => {
-                    self.kept.push(name.clone());
-                }
-                Some(package) if package.is_installed() => {
-                    package.mark_delete(false);
-                    package.protect();
-                    self.removes.push(name.clone());
-                }
-                Some(_) => {}
-                None => self.unknown.push(name.clone()),
+        for package in there {
+            if kept(&package) {
+                self.kept.push(package.name().to_string());
+                continue;
             }
+            package.mark_delete(false);
+            package.protect();
+            self.removes.push(package.name().to_string());
         }
-        for name in &wish.install {
-            match cache.get(name) {
-                Some(package) if package.candidate().is_some() => {
-                    if !package.is_installed() || package.is_upgradable() {
-                        package.mark_install(true, true);
-                        package.protect();
-                        self.installs.push(name.clone());
-                    }
-                }
-                _ => self.unknown.push(name.clone()),
-            }
+    }
+
+    fn mark_install(&mut self, cache: &Cache, name: &str) {
+        let Some(package) = cache.get(name).filter(|found| found.candidate().is_some()) else {
+            self.unknown.push(name.to_string());
+            return;
+        };
+        if !package.is_installed() || package.is_upgradable() {
+            package.mark_install(true, true);
+            package.protect();
+            self.installs.push(name.to_string());
         }
     }
 
@@ -133,7 +132,12 @@ impl Plan {
         let cache = &opened.cache;
         let mut plan = Plan::default();
         let before = garbage(cache)?;
-        plan.mark(cache, wish);
+        for names in &wish.remove {
+            plan.mark_removal(cache, names);
+        }
+        for name in &wish.install {
+            plan.mark_install(cache, name);
+        }
         let nothing = plan.installs.is_empty() && plan.removes.is_empty();
         if nothing || !plan.kept.is_empty() {
             return Ok(plan);

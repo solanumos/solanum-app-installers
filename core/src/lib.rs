@@ -11,6 +11,8 @@ pub mod packages;
 pub mod pages;
 pub mod parts;
 pub mod plan;
+pub mod preview;
 pub mod releases;
+pub mod sizes;
 pub mod vendors;
 pub mod web;

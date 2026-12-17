@@ -1,0 +1,99 @@
+use solanum_common::words::t;
+
+use crate::change::{Act, Change};
+use crate::parts::Parts;
+use crate::plan::{Plan, Wish};
+use crate::sizes::{listed, size};
+use crate::{flatpak, vendors};
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Preview {
+    pub plan: Plan,
+    pub vendors: Vec<String>,
+    pub releases: Vec<String>,
+    pub flathub: bool,
+}
+
+impl Preview {
+    fn install(&mut self, parts: &Parts, wish: &mut Wish) {
+        let packages = parts.packages.iter().map(|wanted| &wanted.name);
+        wish.install.extend(packages.chain(&parts.support).cloned());
+        for vendor in &parts.vendors {
+            if !vendors::on(vendor) && !self.vendors.contains(vendor) {
+                self.vendors.push(vendor.clone());
+            }
+        }
+        let releases = parts.debs.iter().map(|deb| deb.release.clone());
+        self.releases.extend(releases);
+        self.flathub |= !parts.flatpaks.is_empty() && !flatpak::flathub_added();
+    }
+
+    pub fn make(changes: &[Change]) -> Result<Preview, String> {
+        let mut preview = Preview::default();
+        let mut wish = Wish::default();
+        for change in changes {
+            let parts = Parts::of(&change.key)?;
+            match change.act {
+                Act::Install => preview.install(&parts, &mut wish),
+                Act::Remove => wish.remove.push(parts.owned()),
+            }
+        }
+        wish.remove.retain(|names| !names.is_empty());
+        preview.plan = Plan::make(&wish)?;
+        Ok(preview)
+    }
+
+    pub fn refused(&self) -> Option<String> {
+        let kept = &self.plan.kept;
+        (!kept.is_empty()).then(|| {
+            t(
+                "This would remove %s, which the system needs, so nothing changed",
+                &[&listed(kept)],
+            )
+        })
+    }
+
+    pub fn question(&self) -> Option<String> {
+        let (with, removes) = (&self.plan.with, &self.plan.removes);
+        if with.is_empty() {
+            return None;
+        }
+        Some(match removes.is_empty() {
+            true => t("This also removes %s. Go ahead?", &[&listed(with)]),
+            false => t(
+                "Removing %s also removes %s. Go ahead?",
+                &[&listed(removes), &listed(with)],
+            ),
+        })
+    }
+
+    fn weight(&self) -> Option<String> {
+        let space = size(self.plan.space.unsigned_abs());
+        match (self.plan.download, self.plan.space) {
+            (0, 0) => None,
+            (0, ..0) => Some(t("Frees %s", &[&space])),
+            (0, _) => Some(t("Takes %s", &[&space])),
+            (bytes, ..0) => Some(t("Downloads %s, and frees %s", &[&size(bytes), &space])),
+            (bytes, _) => Some(t("Downloads %s, and takes %s", &[&size(bytes), &space])),
+        }
+    }
+
+    pub fn lines(&self) -> Vec<String> {
+        let plan = &self.plan;
+        let said =
+            |names: &[String], text: &str| (!names.is_empty()).then(|| t(text, &[&listed(names)]));
+        let flathub = "Adds Flathub first. Its apps come from their makers rather than from Debian";
+        [
+            said(&self.vendors, "Adds the makers' own repositories: %s"),
+            self.flathub.then(|| t(flathub, &[])),
+            said(&plan.brings, "Brings what it needs: %s"),
+            said(&plan.with, "Also removes %s"),
+            said(&plan.freed, "Also removes what nothing else needs: %s"),
+            said(&plan.stays, "Leaves %s, since something else needs it"),
+            self.weight(),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+}
