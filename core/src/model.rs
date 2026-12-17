@@ -1,0 +1,340 @@
+use std::io;
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread;
+
+use solanum_common::events::Event;
+use solanum_common::log;
+use solanum_common::words::t;
+
+use crate::catalogue::{App, Source};
+use crate::change::{Act, Change, Key, Kind};
+use crate::engine::{Engine, Ports};
+use crate::history::{self, Past};
+use crate::items::{Details, Entry};
+use crate::job::{Job, Named};
+use crate::lists::View;
+use crate::pages::Page;
+use crate::preview::Preview;
+use crate::queue::Queue;
+use crate::runner::{CHANGES, Heard, Runner};
+use crate::store::Store;
+use crate::{databases, web};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Setting {
+    Engine(Engine),
+    Ports(Ports),
+    Flathub,
+    Vendor(String),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Care {
+    Start,
+    Stop,
+    Remove,
+}
+
+#[derive(Clone, Debug)]
+pub enum Ask {
+    Read,
+    Page(Page, View),
+    Search(String),
+    Packages(String, bool),
+    Details(Key),
+    Preview(Vec<Change>),
+    Run(Vec<Named>),
+    Set(Setting),
+    AddSite(String, String, String),
+    RemoveSite(String),
+    Database(Care, String),
+}
+
+#[derive(Clone, Debug)]
+pub enum Told {
+    Read(Option<String>),
+    Page(Page, Vec<Entry>),
+    Found(String, Vec<Entry>),
+    Packages(String, Vec<Entry>),
+    Details(Key, Option<Details>),
+    Preview(Vec<Change>, Result<Preview, String>),
+    Began(Job),
+    Heard(Event),
+    Over(Job),
+    Waiting(Vec<Named>),
+    NotRun(Vec<Named>),
+    Past(Vec<Past>),
+    Busy(String),
+    Said(Result<String, String>),
+}
+
+enum Work {
+    Ask(Ask),
+    Heard(Heard),
+}
+
+type Tell = Arc<dyn Fn(Told) + Send + Sync>;
+type Running = Arc<Mutex<Option<Runner>>>;
+
+pub struct Model {
+    work: Sender<Work>,
+    running: Running,
+}
+
+struct Worker {
+    work: Sender<Work>,
+    running: Running,
+    tell: Tell,
+    store: Store,
+    queue: Queue,
+    job: Option<Job>,
+}
+
+fn locked(running: &Running) -> MutexGuard<'_, Option<Runner>> {
+    running.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Setting {
+    pub fn words(&self) -> Vec<String> {
+        let words: [&str; 2] = match self {
+            Setting::Engine(engine) => ["engine", engine.word()],
+            Setting::Ports(ports) => ["docker-ports", ports.word()],
+            Setting::Flathub => ["sources", "flathub"],
+            Setting::Vendor(name) => {
+                return vec!["sources".to_string(), format!("repository:{name}")];
+            }
+        };
+        words.map(str::to_string).to_vec()
+    }
+}
+
+pub fn changes(changes: &[Named]) -> Vec<String> {
+    let changes = changes.iter().map(|named| named.change.to_string());
+    std::iter::once(CHANGES.to_string())
+        .chain(changes)
+        .collect()
+}
+
+pub fn site(app: &App, act: Act) -> Option<Result<String, String>> {
+    let Source::Web(address) = &app.source else {
+        return None;
+    };
+    Some(match act {
+        Act::Install => {
+            web::add(&app.name, address, None).map(|site| t("%s is in the launcher", &[&site.name]))
+        }
+        Act::Remove => web::remove(&app.name).map(|site| t("%s is removed", &[&site.name])),
+    })
+}
+
+fn cared(care: Care, name: &str, tell: &Tell) -> Result<String, String> {
+    let database =
+        databases::find(name).ok_or_else(|| t("There's no database named %s", &[&name]))?;
+    let title = database.title;
+    let done = match care {
+        Care::Start => database
+            .start(&|| false, &mut |line| tell(Told::Busy(line.to_string())))
+            .map(|address| t("%s is running at %s", &[&title, &address])),
+        Care::Stop => database.stop().map(|()| {
+            t(
+                "%s is stopped. Its data stays for the next start",
+                &[&title],
+            )
+        }),
+        Care::Remove => database
+            .remove()
+            .map(|()| t("%s and its data are removed", &[&title])),
+    };
+    done.map_err(|trouble| trouble.to_string())
+}
+
+impl Model {
+    pub fn start(told: impl Fn(Told) + Send + Sync + 'static) -> io::Result<Model> {
+        let (work, waiting) = mpsc::channel();
+        let running: Running = Arc::default();
+        let worker = Worker {
+            work: work.clone(),
+            running: Arc::clone(&running),
+            tell: Arc::new(told),
+            store: Store::default(),
+            queue: Queue::default(),
+            job: None,
+        };
+        thread::Builder::new()
+            .name("software-model".to_string())
+            .spawn(move || worker.serve(waiting))?;
+        Ok(Model { work, running })
+    }
+
+    pub fn ask(&self, ask: Ask) {
+        let _ = self.work.send(Work::Ask(ask));
+    }
+
+    pub fn stop(&self) {
+        if let Some(runner) = locked(&self.running).as_ref() {
+            runner.stop();
+        }
+    }
+
+    pub fn answer(&self, text: &str) {
+        if let Some(runner) = locked(&self.running).as_ref() {
+            runner.answer(text);
+        }
+    }
+
+    pub fn working(&self) -> bool {
+        locked(&self.running).is_some()
+    }
+}
+
+impl Worker {
+    fn serve(mut self, waiting: Receiver<Work>) {
+        for work in waiting {
+            match work {
+                Work::Ask(ask) => self.asked(ask),
+                Work::Heard(Heard::Event(event)) => {
+                    if let Some(job) = &mut self.job {
+                        job.heard(&event);
+                        (self.tell)(Told::Heard(event));
+                    }
+                }
+                Work::Heard(Heard::Ended(ending)) => {
+                    let mut job = self.job.take().unwrap_or_default();
+                    job.ended(ending);
+                    self.over(job);
+                }
+            }
+        }
+    }
+
+    fn asked(&mut self, ask: Ask) {
+        let store = &self.store;
+        let told = match ask {
+            Ask::Read => {
+                (self.tell)(Told::Past(history::read()));
+                self.store = Store::read();
+                Told::Read(self.store.problem.clone())
+            }
+            Ask::Page(page, view) => Told::Page(page, store.page(page, &view)),
+            Ask::Search(text) => Told::Found(text.clone(), store.search(&text)),
+            Ask::Packages(text, only) => {
+                let found = store.found_packages(&text, only);
+                Told::Packages(text, found.into_iter().map(Entry::Item).collect())
+            }
+            Ask::Details(key) => Told::Details(key.clone(), store.details(&key)),
+            Ask::Preview(changes) => {
+                let preview = Preview::make(&changes);
+                Told::Preview(changes, preview)
+            }
+            Ask::Run(changes) => return self.run(changes),
+            Ask::Set(setting) => return self.set(&setting),
+            Ask::AddSite(name, address, icon) => {
+                return self.apart(move |_| {
+                    let icon = Some(icon.as_str()).filter(|icon| !icon.is_empty());
+                    let site = web::add(&name, &address, icon)?;
+                    Ok(t("%s is in the launcher", &[&site.name]))
+                });
+            }
+            Ask::RemoveSite(name) => {
+                Told::Said(web::remove(&name).map(|site| t("%s is removed", &[&site.name])))
+            }
+            Ask::Database(care, name) => {
+                return self.apart(move |tell| cared(care, &name, tell));
+            }
+        };
+        (self.tell)(told);
+    }
+
+    fn apart(&self, work: impl FnOnce(&Tell) -> Result<String, String> + Send + 'static) {
+        let tell = Arc::clone(&self.tell);
+        let spawned = thread::Builder::new().spawn(move || {
+            let said = work(&tell);
+            tell(Told::Said(said));
+        });
+        if let Err(error) = spawned {
+            (self.tell)(Told::Said(Err(error.to_string())));
+        }
+    }
+
+    fn run(&mut self, changes: Vec<Named>) {
+        let mut others = Vec::new();
+        for named in changes {
+            let key = &named.change.key;
+            let app = self.store.apps.iter().find(|app| app.id == key.id);
+            let app = app.filter(|_| key.kind == Kind::App);
+            match app.filter(|app| matches!(app.source, Source::Web(_))) {
+                Some(app) => {
+                    let (app, act) = (app.clone(), named.change.act);
+                    self.apart(move |_| site(&app, act).unwrap_or_else(|| Ok(String::new())));
+                }
+                None => others.push(named),
+            }
+        }
+        self.queue.add(others);
+        (self.tell)(Told::Waiting(self.queue.waiting().to_vec()));
+        self.next();
+    }
+
+    fn next(&mut self) {
+        if self.job.is_some() {
+            return;
+        }
+        let batch = self.queue.batch();
+        if batch.is_empty() {
+            return;
+        }
+        (self.tell)(Told::Waiting(self.queue.waiting().to_vec()));
+        self.begin(&changes(&batch), Job::new(&batch));
+    }
+
+    fn set(&mut self, setting: &Setting) {
+        if self.job.is_some() {
+            let busy = t("Wait until the queue is done", &[]);
+            (self.tell)(Told::Said(Err(busy)));
+            return;
+        }
+        self.begin(&setting.words(), Job::default());
+    }
+
+    fn begin(&mut self, words: &[String], job: Job) {
+        let work = self.work.clone();
+        let started = Runner::start(words, move |heard| {
+            let _ = work.send(Work::Heard(heard));
+        });
+        match started {
+            Ok(runner) => {
+                *locked(&self.running) = Some(runner);
+                (self.tell)(Told::Began(job.clone()));
+                self.job = Some(job);
+            }
+            Err(error) => {
+                let failed = t(
+                    "Asking for an administrator's password failed: %s",
+                    &[&error],
+                );
+                (self.tell)(Told::Said(Err(failed)));
+            }
+        }
+    }
+
+    fn over(&mut self, job: Job) {
+        *locked(&self.running) = None;
+        if let Err(error) = history::add(&job) {
+            log::warn(format_args!("The job isn't remembered: {error}"));
+        }
+        let left = match job.ok() {
+            true => Vec::new(),
+            false => self.queue.clear(),
+        };
+        (self.tell)(Told::Over(job));
+        (self.tell)(Told::Past(history::read()));
+        if !left.is_empty() {
+            (self.tell)(Told::NotRun(left));
+            (self.tell)(Told::Waiting(Vec::new()));
+        }
+        self.store = Store::read();
+        (self.tell)(Told::Read(self.store.problem.clone()));
+        self.next();
+    }
+}

@@ -11,6 +11,7 @@ pub mod job;
 pub mod kits;
 pub mod languages;
 pub mod lists;
+pub mod model;
 pub mod packages;
 pub mod pages;
 pub mod parts;
