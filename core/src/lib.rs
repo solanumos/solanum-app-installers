@@ -3,6 +3,8 @@ pub mod catalogue;
 pub mod change;
 pub mod flatpak;
 pub mod follow;
+pub mod kits;
+pub mod languages;
 pub mod packages;
 pub mod pages;
 pub mod plan;
