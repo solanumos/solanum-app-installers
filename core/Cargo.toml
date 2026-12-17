@@ -12,6 +12,7 @@ libc.workspace = true
 sha2.workspace = true
 rust-apt.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 quick-xml.workspace = true
 serde_yaml.workspace = true
 flate2.workspace = true

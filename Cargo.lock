@@ -414,6 +414,7 @@ dependencies = [
  "regex",
  "rust-apt",
  "serde",
+ "serde_json",
  "serde_yaml",
  "sha2",
  "solanum-common",

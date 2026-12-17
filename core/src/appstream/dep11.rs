@@ -230,7 +230,7 @@ fn each_part(mut reader: impl BufRead, mut each: impl FnMut(Part)) {
     finish(&mut text);
 }
 
-pub fn debian() -> Vec<Described> {
+pub(super) fn read() -> Vec<Described> {
     let mut found = Vec::new();
     let mut seen = HashSet::new();
     let mut icons = Icons::default();

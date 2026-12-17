@@ -1,3 +1,4 @@
+mod cache;
 mod dep11;
 mod flathub;
 mod icons;
@@ -12,8 +13,7 @@ use flate2::read::MultiGzDecoder;
 use serde::{Deserialize, Serialize};
 use solanum_common::words::t;
 
-pub use dep11::debian;
-pub use flathub::flathub;
+pub use cache::{debian, flathub};
 pub use text::plain;
 
 const GROUPS: [(&str, &[&str]); 10] = [

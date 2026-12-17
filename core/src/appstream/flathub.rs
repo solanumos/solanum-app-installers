@@ -228,7 +228,7 @@ fn each_part(mut reader: impl BufRead, mut each: impl FnMut(&str)) {
     }
 }
 
-pub fn flathub() -> Vec<Described> {
+pub(super) fn read() -> Vec<Described> {
     let Some(path) = file() else {
         return Vec::new();
     };
