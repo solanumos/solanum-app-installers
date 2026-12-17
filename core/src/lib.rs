@@ -6,6 +6,7 @@ pub mod engine;
 pub mod flatpak;
 pub mod follow;
 pub mod items;
+pub mod job;
 pub mod kits;
 pub mod languages;
 pub mod lists;

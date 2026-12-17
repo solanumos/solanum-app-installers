@@ -1,0 +1,184 @@
+use std::collections::VecDeque;
+
+use solanum_common::events::{Ending, Event, Kind};
+use solanum_common::status::Status;
+
+use crate::change::Change;
+
+const KEPT: usize = 2000;
+const WHOLE: u64 = 100;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Named {
+    pub change: Change,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Step {
+    pub status: Status,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Piece {
+    pub change: Change,
+    pub name: String,
+    pub status: Status,
+    pub steps: Vec<Step>,
+    pub notes: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Job {
+    pub before: Vec<Step>,
+    pub pieces: Vec<Piece>,
+    pub at: Option<usize>,
+    pub done: u64,
+    pub total: u64,
+    pub saying: String,
+    pub log: VecDeque<String>,
+    pub question: Option<Event>,
+    pub stopping: bool,
+    pub ending: Option<Ending>,
+}
+
+fn settle(steps: &mut [Step], status: Status) {
+    let running = steps
+        .iter_mut()
+        .rev()
+        .find(|step| step.status == Status::Running);
+    if let Some(step) = running {
+        step.status = status;
+    }
+}
+
+fn outcome(word: Option<&String>) -> Status {
+    match word.map(String::as_str) {
+        Some("PASS") => Status::Pass,
+        Some("FAIL") => Status::Fail,
+        _ => Status::NotRun,
+    }
+}
+
+impl Job {
+    pub fn new(changes: &[Named]) -> Job {
+        let pieces = changes.iter().map(|named| Piece {
+            change: named.change.clone(),
+            name: named.name.clone(),
+            status: Status::NotRun,
+            steps: Vec::new(),
+            notes: Vec::new(),
+        });
+        Job {
+            pieces: pieces.collect(),
+            total: changes.len() as u64 * WHOLE,
+            ..Job::default()
+        }
+    }
+
+    pub fn current(&self) -> Option<&Piece> {
+        self.pieces.get(self.at?)
+    }
+
+    pub fn percent(&self) -> u64 {
+        let before = self.at.unwrap_or(0) as u64 * WHOLE;
+        self.done.saturating_sub(before).min(WHOLE)
+    }
+
+    pub fn over(&self) -> bool {
+        self.ending.is_some()
+    }
+
+    pub fn ok(&self) -> bool {
+        self.ending.as_ref().is_some_and(Ending::ok)
+    }
+
+    pub fn left(&self) -> Vec<&Piece> {
+        let left = |piece: &&Piece| piece.status == Status::NotRun;
+        self.pieces.iter().filter(left).collect()
+    }
+
+    fn steps(&mut self) -> &mut Vec<Step> {
+        match self.at.and_then(|at| self.pieces.get_mut(at)) {
+            Some(piece) => &mut piece.steps,
+            None => &mut self.before,
+        }
+    }
+
+    fn step(&mut self, settled: Status, status: Status, text: &str) {
+        let steps = self.steps();
+        settle(steps, settled);
+        if !text.is_empty() {
+            steps.push(Step {
+                status,
+                text: text.to_string(),
+            });
+        }
+    }
+
+    fn place(&self, token: Option<&String>) -> Option<usize> {
+        let change = Change::parse(token?)?;
+        self.pieces.iter().position(|piece| piece.change == change)
+    }
+
+    fn keep(&mut self, text: &str) {
+        self.log.extend(text.lines().map(str::to_string));
+        let extra = self.log.len().saturating_sub(KEPT);
+        self.log.drain(..extra);
+    }
+
+    fn note(&mut self, text: &str) {
+        if let Some(piece) = self.at.and_then(|at| self.pieces.get_mut(at)) {
+            piece.notes.push(text.to_string());
+        }
+        self.keep(text);
+    }
+
+    pub fn heard(&mut self, event: &Event) {
+        let text = event.text.as_str();
+        match event.kind {
+            Kind::Rule => {
+                if let Some(at) = self.place(event.items.last()) {
+                    self.at = Some(at);
+                    self.pieces[at].status = Status::Running;
+                }
+            }
+            Kind::Busy => self.step(Status::Pass, Status::Running, text),
+            Kind::Done => self.step(Status::Pass, Status::Pass, ""),
+            Kind::Ok => self.step(Status::Pass, Status::Pass, text),
+            Kind::Warn => self.step(Status::Warn, Status::Warn, text),
+            Kind::Fail => self.step(Status::Fail, Status::Fail, text),
+            Kind::Skip => self.step(Status::NotRun, Status::NotRun, text),
+            Kind::Progress => {
+                (self.done, self.total) = (event.done, event.total);
+                self.saying = text.to_string();
+            }
+            Kind::Result => {
+                if let Some(at) = self.place(event.items.first()) {
+                    self.pieces[at].status = outcome(event.items.last());
+                }
+            }
+            Kind::Note => self.note(text),
+            Kind::Log | Kind::Text => self.keep(text),
+            Kind::Choose | Kind::Input | Kind::Password => self.question = Some(event.clone()),
+        }
+    }
+
+    pub fn ended(&mut self, ending: Ending) {
+        let status = if ending.ok() {
+            Status::Pass
+        } else {
+            Status::Fail
+        };
+        self.step(status, status, "");
+        for piece in &mut self.pieces {
+            if piece.status == Status::Running {
+                piece.status = status;
+            }
+        }
+        self.keep(&ending.errors);
+        self.question = None;
+        self.ending = Some(ending);
+    }
+}
