@@ -51,7 +51,7 @@ pub fn file(name: &str) -> PathBuf {
     paths::package("software").join(name)
 }
 
-fn lines(name: &str) -> Vec<Vec<String>> {
+pub(crate) fn lines(name: &str) -> Vec<Vec<String>> {
     let path = file(name);
     let text = match fs::read_text(&path, MOST) {
         Ok(text) => text,
