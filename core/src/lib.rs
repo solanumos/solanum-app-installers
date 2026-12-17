@@ -9,6 +9,7 @@ pub mod kits;
 pub mod languages;
 pub mod packages;
 pub mod pages;
+pub mod parts;
 pub mod plan;
 pub mod releases;
 pub mod vendors;
