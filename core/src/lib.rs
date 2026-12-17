@@ -1,6 +1,7 @@
 pub mod appstream;
 pub mod catalogue;
 pub mod change;
+pub mod flatpak;
 pub mod follow;
 pub mod packages;
 pub mod pages;
