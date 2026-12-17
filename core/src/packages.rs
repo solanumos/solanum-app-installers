@@ -14,6 +14,7 @@ static READING: Mutex<()> = Mutex::new(());
 pub struct Package {
     pub name: String,
     pub summary: String,
+    pub origin: String,
     pub version: String,
     pub installed: bool,
     pub held: bool,
@@ -47,6 +48,15 @@ pub(crate) fn said(error: &Exception) -> String {
     let text = error.what().replace(['\n', '\t'], " ");
     let text = text.trim().trim_start_matches("E:").trim_end_matches(';');
     text.trim().to_string()
+}
+
+fn origin(version: &Version) -> String {
+    let mut files = version.version_files().into_iter().flatten();
+    let origin = files.find_map(|file| {
+        let origin = file.pkg_file().origin().ok()?.to_string();
+        (!origin.is_empty()).then_some(origin)
+    });
+    origin.unwrap_or_default()
 }
 
 fn place(version: &Version) -> u64 {
@@ -104,6 +114,7 @@ impl Opened {
             let listing = Package {
                 name: package.name().to_string(),
                 summary: version.summary().unwrap_or_default(),
+                origin: origin(&version),
                 version: version.version().to_string(),
                 installed: package.is_installed(),
                 held: package.is_installed() && package.selected_state() == HELD,

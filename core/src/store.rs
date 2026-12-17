@@ -24,6 +24,13 @@ pub struct Store {
     of_flatpak: HashMap<String, usize>,
 }
 
+fn from(package: &Package) -> String {
+    match package.origin.as_str() {
+        "" => t("A package file", &[]),
+        origin => origin.to_string(),
+    }
+}
+
 fn places(described: &[Described]) -> HashMap<String, usize> {
     let mut places = HashMap::new();
     for (at, described) in described.iter().enumerate() {
@@ -101,7 +108,12 @@ impl Store {
     pub fn app_item(&self, app: &App) -> Item {
         let described = self.described(app);
         let from = app.source.label();
-        let summary = described.map(|described| described.summary.clone());
+        let first = app.packages.first();
+        let package = first.and_then(|wanted| self.packages.get(&wanted.name));
+        let detail = described
+            .map(|described| &described.summary)
+            .filter(|summary| !summary.is_empty())
+            .or(package.map(|package| &package.summary));
         let size = match &app.source {
             Source::Flatpak(id) => self.flatpaks.get(id).map_or(0, |flatpak| flatpak.size),
             _ => self.weight(&app.names()),
@@ -109,7 +121,7 @@ impl Store {
         let item = Item {
             key: app.key(),
             name: app.name.clone(),
-            detail: summary.filter(|text| !text.is_empty()).unwrap_or_default(),
+            detail: detail.cloned().unwrap_or_default(),
             from,
             group: app.group_label(),
             installed: self.has(app),
@@ -156,7 +168,7 @@ impl Store {
             key: Key::new(Kind::Package, &package.name),
             name: package.name.clone(),
             detail: package.summary.clone(),
-            from: t("Debian", &[]),
+            from: from(package),
             group: String::new(),
             installed: package.installed,
             needed: package.needed,

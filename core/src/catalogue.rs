@@ -133,6 +133,13 @@ impl App {
         t(label.map_or("", |(_, label)| label), &[])
     }
 
+    pub fn flatpak(&self) -> Option<String> {
+        match &self.source {
+            Source::Flatpak(id) => Some(id.clone()),
+            _ => None,
+        }
+    }
+
     pub fn names(&self) -> Vec<String> {
         self.packages
             .iter()
