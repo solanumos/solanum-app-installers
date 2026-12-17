@@ -33,7 +33,7 @@ fn marks() -> Option<&'static Marks> {
         .as_ref()
 }
 
-fn unescaped(text: &str) -> String {
+pub(super) fn unescaped(text: &str) -> String {
     match escape::unescape(text) {
         Ok(text) => text.into_owned(),
         Err(_) => text.to_string(),

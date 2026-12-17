@@ -1,4 +1,5 @@
 mod dep11;
+mod flathub;
 mod icons;
 mod shots;
 mod text;
@@ -12,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use solanum_common::words::t;
 
 pub use dep11::debian;
+pub use flathub::flathub;
 pub use text::plain;
 
 const GROUPS: [(&str, &[&str]); 10] = [
