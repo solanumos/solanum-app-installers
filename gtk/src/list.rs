@@ -1,0 +1,293 @@
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::thread;
+
+use software_core::change::Kind;
+use software_core::items::Entry;
+use solanum_common::look::gtk::prelude::*;
+use solanum_common::look::gtk::{self, gdk, glib};
+use solanum_common::words::t;
+
+use crate::lines::Lines;
+use crate::row::Row;
+
+const FAR: isize = 10;
+const MANY: usize = 2000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pressed {
+    Moved,
+}
+
+type Heard = Rc<dyn Fn(Pressed)>;
+
+pub struct List {
+    pub root: gtk::ScrolledWindow,
+    view: gtk::ListView,
+    lines: Lines,
+    picks: gtk::SingleSelection,
+    entries: RefCell<Vec<Entry>>,
+    headings: RefCell<HashMap<usize, String>>,
+    rows: RefCell<HashMap<gtk::ListItem, Rc<Row>>>,
+    mixed: Cell<bool>,
+    quiet: Cell<bool>,
+    heard: RefCell<Option<Heard>>,
+}
+
+fn folded(entries: Vec<Entry>) -> (Vec<Entry>, HashMap<usize, String>) {
+    let heading = |entry: &Entry| matches!(entry, Entry::Heading { .. });
+    if !entries.iter().any(heading) {
+        return (entries, HashMap::new());
+    }
+    let mut rows = Vec::with_capacity(entries.len());
+    let mut headings = HashMap::new();
+    for entry in entries {
+        match entry {
+            Entry::Heading { text } => {
+                headings.insert(rows.len(), text);
+            }
+            entry => rows.push(entry),
+        }
+    }
+    (rows, headings)
+}
+
+fn retire(entries: Vec<Entry>) {
+    if entries.len() > MANY {
+        thread::spawn(move || drop(entries));
+    }
+}
+
+fn described(heading: &str, entry: &Entry) -> String {
+    let face = entry.face(None);
+    let state = match entry {
+        Entry::Item(item) => item.state(),
+        _ => face.badge,
+    };
+    let said = [heading.to_string(), face.detail, face.from, state];
+    let said: Vec<String> = said.into_iter().filter(|part| !part.is_empty()).collect();
+    said.join(". ")
+}
+
+impl List {
+    pub fn new() -> Rc<List> {
+        let lines = Lines::default();
+        let picks = gtk::SingleSelection::new(Some(lines.clone()));
+        picks.set_autoselect(false);
+        picks.set_can_unselect(true);
+        let view = gtk::ListView::new(Some(picks.clone()), None::<gtk::ListItemFactory>);
+        view.add_css_class("rows");
+        let root = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .hexpand(true)
+            .vexpand(true)
+            .child(&view)
+            .build();
+        root.add_css_class("list");
+        let list = Rc::new(List {
+            root,
+            view,
+            lines,
+            picks,
+            entries: RefCell::default(),
+            headings: RefCell::default(),
+            rows: RefCell::default(),
+            mixed: Cell::new(false),
+            quiet: Cell::new(false),
+            heard: RefCell::default(),
+        });
+        list.make();
+        list.listen();
+        list
+    }
+
+    fn make(self: &Rc<Self>) {
+        let factory = gtk::SignalListItemFactory::new();
+        let list = Rc::downgrade(self);
+        factory.connect_setup(move |_, item| {
+            if let (Some(list), Some(item)) = (list.upgrade(), item.downcast_ref()) {
+                list.set_up(item);
+            }
+        });
+        let list = Rc::downgrade(self);
+        factory.connect_bind(move |_, item| {
+            let item = item.downcast_ref::<gtk::ListItem>();
+            if let (Some(list), Some(item)) = (list.upgrade(), item) {
+                let row = list.rows.borrow().get(item).cloned();
+                row.iter().for_each(|row| list.draw(item, row));
+            }
+        });
+        let list = Rc::downgrade(self);
+        factory.connect_teardown(move |_, item| {
+            let item = item.downcast_ref::<gtk::ListItem>();
+            if let (Some(list), Some(item)) = (list.upgrade(), item) {
+                list.rows.borrow_mut().remove(item);
+            }
+        });
+        self.view.set_factory(Some(&factory));
+    }
+
+    fn set_up(self: &Rc<Self>, item: &gtk::ListItem) {
+        let row = Rc::new(Row::new());
+        item.set_child(Some(&row.root));
+        self.rows.borrow_mut().insert(item.clone(), row);
+    }
+
+    fn draw(&self, item: &gtk::ListItem, row: &Row) {
+        let at = item.position() as usize;
+        let entries = self.entries.borrow();
+        let Some(entry) = entries.get(at) else {
+            return;
+        };
+        let headings = self.headings.borrow();
+        let heading = headings.get(&at).map_or("", String::as_str);
+        let face = entry.face(None);
+        row.head(heading);
+        let pick = matches!(entry, Entry::Item(found) if found.key.kind == Kind::App);
+        row.show(entry, &face, pick || self.mixed.get());
+        let chosen = entry.chosen();
+        item.set_selectable(chosen);
+        item.set_activatable(chosen);
+        item.set_focusable(chosen);
+        item.set_accessible_label(&face.name);
+        item.set_accessible_description(&described(heading, entry));
+    }
+
+    pub fn redraw(&self) {
+        for (item, row) in self.rows.borrow().iter() {
+            if item.item().is_some() {
+                self.draw(item, row);
+            }
+        }
+    }
+
+    fn listen(self: &Rc<Self>) {
+        let list = Rc::downgrade(self);
+        self.picks.connect_selected_notify(move |_| {
+            if let Some(list) = list.upgrade().filter(|list| !list.quiet.get()) {
+                list.hear(Pressed::Moved);
+            }
+        });
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let list = Rc::downgrade(self);
+        keys.connect_key_pressed(move |_, key, _, _| {
+            glib::Propagation::from(list.upgrade().is_some_and(|list| list.key(key)))
+        });
+        self.view.add_controller(keys);
+    }
+
+    pub fn on_press(&self, heard: impl Fn(Pressed) + 'static) {
+        self.heard.replace(Some(Rc::new(heard)));
+    }
+
+    fn hear(&self, pressed: Pressed) {
+        let heard = self.heard.borrow().clone();
+        if let Some(heard) = heard {
+            heard(pressed);
+        }
+    }
+
+    fn key(&self, key: gdk::Key) -> bool {
+        match key {
+            gdk::Key::Up | gdk::Key::KP_Up => self.step(-1),
+            gdk::Key::Down | gdk::Key::KP_Down => self.step(1),
+            gdk::Key::Page_Up | gdk::Key::KP_Page_Up => self.step(-FAR),
+            gdk::Key::Page_Down | gdk::Key::KP_Page_Down => self.step(FAR),
+            gdk::Key::Home | gdk::Key::KP_Home => self.step(isize::MIN),
+            gdk::Key::End | gdk::Key::KP_End => self.step(isize::MAX),
+            _ => return false,
+        }
+        true
+    }
+
+    fn near(&self, from: usize, forward: bool) -> Option<usize> {
+        let entries = self.entries.borrow();
+        let chosen = |at: &usize| entries.get(*at).is_some_and(Entry::chosen);
+        match forward {
+            true => (from..entries.len()).find(chosen),
+            false => (0..=from).rev().find(chosen),
+        }
+    }
+
+    fn step(&self, by: isize) {
+        let Some(last) = self.entries.borrow().len().checked_sub(1) else {
+            return;
+        };
+        let now = match self.picks.selected() {
+            gtk::INVALID_LIST_POSITION => 0,
+            at => at as usize,
+        };
+        let aim = now.min(last).saturating_add_signed(by).min(last);
+        let forward = by > 0;
+        let found = self.near(aim, forward);
+        if let Some(at) = found.or_else(|| self.near(aim, !forward)) {
+            self.go(at, true);
+        }
+    }
+
+    fn go(&self, at: usize, focus: bool) {
+        let flags = gtk::ListScrollFlags::SELECT | gtk::ListScrollFlags::FOCUS;
+        self.view.scroll_to(at as u32, flags, None);
+        if focus {
+            self.view.grab_focus();
+        }
+    }
+
+    pub fn current(&self) -> Option<Entry> {
+        let at = self.picks.selected() as usize;
+        self.entries.borrow().get(at).cloned()
+    }
+
+    pub fn held(&self) -> bool {
+        let focus = self.view.root().and_then(|root| root.focus());
+        focus.is_some_and(|focus| focus == self.view || focus.is_ancestor(&self.view))
+    }
+
+    pub fn enter(&self) -> bool {
+        let at = self.picks.selected() as usize;
+        let there = self.entries.borrow().get(at).is_some_and(Entry::chosen);
+        let at = Some(at).filter(|_| there).or_else(|| self.near(0, true));
+        if let Some(at) = at {
+            self.go(at, true);
+        }
+        at.is_some()
+    }
+
+    pub fn set(&self, entries: Vec<Entry>, mixed: bool, focus: bool, aim: impl Fn(&Entry) -> bool) {
+        let (entries, headings) = folded(entries);
+        self.headings.replace(headings);
+        let alike = {
+            let old = self.entries.borrow();
+            let mut pairs = old.iter().zip(&entries);
+            old.len() == entries.len() && pairs.all(|(old, new)| old.same(new))
+        };
+        self.mixed.set(mixed);
+        let count = entries.len();
+        let at = entries
+            .iter()
+            .position(|entry| entry.chosen() && aim(entry));
+        retire(self.entries.replace(entries));
+        self.quiet.set(true);
+        if alike {
+            self.redraw();
+        } else {
+            self.picks.set_selected(gtk::INVALID_LIST_POSITION);
+            self.lines.reset(count);
+        }
+        let now = self.picks.selected() as usize;
+        let at = at.or_else(|| self.near(0, true));
+        if let Some(at) = at.filter(|at| focus || *at != now) {
+            self.go(at, focus);
+        }
+        self.quiet.set(false);
+        self.hear(Pressed::Moved);
+    }
+
+    pub fn name(&self, label: &str) {
+        let label = t("%s, %d rows", &[&label, &self.entries.borrow().len()]);
+        self.view
+            .update_property(&[gtk::accessible::Property::Label(&label)]);
+    }
+}

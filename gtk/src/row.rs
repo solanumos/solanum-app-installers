@@ -1,0 +1,108 @@
+use software_core::faces::Face;
+use software_core::items::Entry;
+use solanum_common::look::Mark;
+use solanum_common::look::gtk;
+use solanum_common::look::gtk::pango::EllipsizeMode;
+use solanum_common::look::gtk::prelude::*;
+use solanum_common::status::Status;
+
+pub struct Row {
+    pub root: gtk::Box,
+    heading: gtk::Label,
+    note: gtk::Label,
+    line: gtk::Box,
+    mark: Mark,
+    name: gtk::Label,
+    from: gtk::Label,
+    detail: gtk::Label,
+    badge: gtk::Label,
+}
+
+pub fn caption(text: &str, class: &str) -> gtk::Label {
+    let label = gtk::Label::new(Some(text));
+    label.add_css_class(class);
+    label.set_xalign(0.0);
+    label
+}
+
+fn one_line(class: &str) -> gtk::Label {
+    let label = caption("", class);
+    label.set_ellipsize(EllipsizeMode::End);
+    label
+}
+
+pub fn say(label: &gtk::Label, text: &str) {
+    label.set_text(text);
+    label.set_visible(!text.is_empty());
+}
+
+impl Row {
+    pub fn new() -> Row {
+        let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let (heading, note) = (caption("", "heading"), caption("", "help"));
+        note.set_wrap(true);
+        let line = gtk::Box::new(gtk::Orientation::Horizontal, 16);
+        line.add_css_class("line");
+        let mark = Mark::new(Status::NotRun);
+        mark.widget().set_valign(gtk::Align::Center);
+        let (name, from) = (one_line("label"), caption("", "word"));
+        let detail = one_line("help");
+        let title = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        title.append(&name);
+        title.append(&from);
+        let text = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        text.set_hexpand(true);
+        text.set_valign(gtk::Align::Center);
+        text.append(&title);
+        text.append(&detail);
+        let badge = caption("", "word");
+        line.append(mark.widget());
+        line.append(&text);
+        line.append(&badge);
+        root.append(&heading);
+        root.append(&note);
+        root.append(&line);
+        Row {
+            root,
+            heading,
+            note,
+            line,
+            mark,
+            name,
+            from,
+            detail,
+            badge,
+        }
+    }
+
+    pub fn head(&self, heading: &str) {
+        say(&self.heading, heading);
+    }
+
+    pub fn show(&self, entry: &Entry, face: &Face, mixed: bool) {
+        let note = matches!(entry, Entry::Note { .. });
+        say(&self.note, if note { &face.name } else { "" });
+        self.line.set_visible(!note);
+        if note {
+            return;
+        }
+        self.name.set_text(&face.name);
+        say(&self.from, if mixed { &face.from } else { "" });
+        say(&self.detail, &face.detail);
+        say(&self.badge, &face.badge);
+        self.mark.widget().set_visible(face.status.is_some());
+        if let Some(status) = face.status {
+            self.mark.set(status);
+        }
+        let failed = face.status == Some(Status::Fail);
+        self.detail.set_wrap(failed);
+        self.detail.set_ellipsize(match failed {
+            true => EllipsizeMode::None,
+            false => EllipsizeMode::End,
+        });
+        match failed {
+            true => self.line.add_css_class("critical"),
+            false => self.line.remove_css_class("critical"),
+        }
+    }
+}

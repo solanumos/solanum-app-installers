@@ -1,0 +1,312 @@
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use software_core::history::{self, Past};
+use software_core::items::Entry;
+use software_core::keys;
+use software_core::lists::View;
+use software_core::model::{Ask, Model};
+use software_core::pages::Page;
+use solanum_common::log;
+use solanum_common::look::gtk::prelude::*;
+use solanum_common::look::gtk::{self, gdk, glib};
+use solanum_common::words::t;
+
+use crate::frame::{Frame, Moved};
+use crate::list::{List, Pressed};
+
+const WIDE: i32 = 1180;
+const HIGH: i32 = 720;
+
+pub struct Window {
+    pub window: gtk::ApplicationWindow,
+    pub frame: Rc<Frame>,
+    pub list: Rc<List>,
+    pub model: Model,
+    pub page: Cell<Page>,
+    pub ready: Cell<bool>,
+    pub aim: RefCell<Option<String>>,
+    places: RefCell<HashMap<Page, Entry>>,
+    shown: RefCell<(Option<Page>, String)>,
+    pub past: RefCell<Vec<Past>>,
+    entering: Cell<bool>,
+}
+
+impl Window {
+    pub fn open(app: &gtk::Application) -> Option<Rc<Window>> {
+        let model = Model::start(|told| {
+            glib::idle_add_once(move || {
+                if let Some(window) = crate::open() {
+                    window.told(told);
+                }
+            });
+        });
+        let model = model
+            .map_err(|error| log::warn(format_args!("the model can't start: {error}")))
+            .ok()?;
+        let window = gtk::ApplicationWindow::new(app);
+        window.set_title(Some(&t("Software", &[])));
+        window.set_default_size(WIDE, HIGH);
+        let window = Rc::new(Window {
+            window,
+            frame: Frame::new(),
+            list: List::new(),
+            model,
+            page: Cell::new(Page::Apps),
+            ready: Cell::new(false),
+            aim: RefCell::default(),
+            places: RefCell::default(),
+            shown: RefCell::default(),
+            past: RefCell::default(),
+            entering: Cell::new(true),
+        });
+        window.lay_out();
+        window.listen();
+        window.watch();
+        window.load();
+        window.model.ask(Ask::Read);
+        Some(window)
+    }
+
+    fn lay_out(&self) {
+        let body = &self.frame.body;
+        body.append(&self.list.root);
+        self.window.set_child(Some(&self.frame.root));
+        self.frame.select(Some(Page::Apps));
+    }
+
+    fn listen(self: &Rc<Self>) {
+        let window = Rc::downgrade(self);
+        self.frame.on_move(move |moved| {
+            if let Some(window) = window.upgrade() {
+                window.moved(moved);
+            }
+        });
+        let window = Rc::downgrade(self);
+        self.list.on_press(move |pressed| {
+            if let Some(window) = window.upgrade() {
+                window.pressed(pressed);
+            }
+        });
+    }
+
+    fn watch(self: &Rc<Self>) {
+        let window = Rc::downgrade(self);
+        self.window.connect_focus_widget_notify(move |_| {
+            if let Some(window) = window.upgrade() {
+                window.hint();
+            }
+        });
+        let keys = gtk::EventControllerKey::new();
+        let window = Rc::downgrade(self);
+        keys.connect_key_pressed(move |_, key, _, _| {
+            let window = window.upgrade().filter(|_| key == gdk::Key::Escape);
+            window.iter().for_each(|window| window.leave());
+            glib::Propagation::from(window.is_some())
+        });
+        self.window.add_controller(keys);
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let window = Rc::downgrade(self);
+        keys.connect_key_pressed(move |_, key, _, held| {
+            let back = held.contains(gdk::ModifierType::SHIFT_MASK);
+            let window = window.upgrade();
+            glib::Propagation::from(window.is_some_and(|window| window.key(key, back)))
+        });
+        self.window.add_controller(keys);
+    }
+
+    fn zones(&self) -> [gtk::Widget; 2] {
+        [
+            self.list.root.clone().upcast(),
+            self.frame.side.clone().upcast(),
+        ]
+    }
+
+    fn tab(&self, back: bool) {
+        let direction = match back {
+            true => gtk::DirectionType::TabBackward,
+            false => gtk::DirectionType::TabForward,
+        };
+        self.window.set_focus_visible(true);
+        let zones = self.zones();
+        let (first, last) = (0, zones.len() - 1);
+        let focus = gtk::prelude::RootExt::focus(&self.window);
+        let holds =
+            |zone: &gtk::Widget| focus.as_ref().is_some_and(|focus| focus.is_ancestor(zone));
+        let now = zones.iter().position(holds).unwrap_or(last);
+        if now != first && now != last && zones[now].child_focus(direction) {
+            return;
+        }
+        let count = zones.len();
+        for step in 1..=count {
+            let next = (now + if back { count - step } else { step }) % count;
+            let moved = match next {
+                _ if !zones[next].is_mapped() => false,
+                next if next == first => self.list.enter(),
+                next if next == last => self.frame.enter(),
+                next => zones[next].child_focus(direction),
+            };
+            if moved {
+                return;
+            }
+        }
+    }
+
+    fn key(&self, key: gdk::Key, back: bool) -> bool {
+        let typing = gtk::prelude::RootExt::focus(&self.window)
+            .is_some_and(|focus| focus.is::<gtk::Editable>());
+        match key {
+            gdk::Key::Tab => self.tab(back),
+            gdk::Key::ISO_Left_Tab => self.tab(true),
+            gdk::Key::slash if !typing => self.frame.find(),
+            _ => return false,
+        }
+        true
+    }
+
+    fn leave(self: &Rc<Self>) {
+        if !self.frame.query().is_empty() {
+            self.frame.clear();
+            self.load();
+            self.enter();
+        } else {
+            self.window.close();
+        }
+    }
+
+    fn moved(self: &Rc<Self>, moved: Moved) {
+        match moved {
+            Moved::Page(page) => self.show(page),
+            Moved::Searched => {
+                if !self.frame.query().is_empty() {
+                    self.frame.find();
+                }
+                self.load();
+            }
+            Moved::Enter => self.enter(),
+            Moved::Leave => self.leave(),
+        }
+    }
+
+    pub fn show(self: &Rc<Self>, page: Page) {
+        self.remember();
+        self.page.set(page);
+        self.frame.select(Some(page));
+        self.frame.clear();
+        self.load();
+    }
+
+    fn remember(&self) {
+        let shown = self.shown.borrow();
+        let page = shown.0.filter(|_| shown.1.is_empty());
+        if let (Some(page), Some(entry)) = (page, self.list.current()) {
+            self.places.borrow_mut().insert(page, entry);
+        }
+    }
+
+    pub fn go(self: &Rc<Self>, page: Page, thing: Option<&str>) {
+        self.aim.replace(thing.map(str::to_string));
+        self.show(page);
+        self.enter();
+    }
+
+    pub fn enter(&self) {
+        self.entering.set(!self.list.enter());
+        self.hint();
+    }
+
+    pub fn load(self: &Rc<Self>) {
+        let (page, query) = (self.page.get(), self.frame.query());
+        let searching = !query.is_empty();
+        self.frame.select(Some(page).filter(|_| !searching));
+        match searching {
+            true => self.head_search(&query),
+            false => self.frame.head(&page.label(), &page.help()),
+        }
+        if !self.ready.get() && (page != Page::Running || searching) {
+            let reading = t("Reading the apps and packages", &[]);
+            return self.fill(vec![Entry::note(&reading)]);
+        }
+        match (searching, page) {
+            (true, Page::Packages) => {
+                self.model.ask(Ask::Packages(query, false));
+            }
+            (true, _) => self.model.ask(Ask::Search(query)),
+            (false, Page::Running) => self.fill(self.went()),
+            (false, _) => self.model.ask(Ask::Page(page, View::default())),
+        }
+    }
+
+    fn head_search(&self, query: &str) {
+        let (title, help) = match self.page.get() {
+            Page::Packages => ("Packages matching %s", "The best matches, at most 200"),
+            _ => (
+                "Matching %s",
+                "Apps first, then Flathub, then Debian packages, at most 200 of each",
+            ),
+        };
+        self.frame.head(&t(title, &[&query]), &t(help, &[]));
+    }
+
+    pub fn went(&self) -> Vec<Entry> {
+        history::entries(None, &[], &self.past.borrow())
+    }
+
+    pub fn fill(self: &Rc<Self>, entries: Vec<Entry>) {
+        let (page, query) = (self.page.get(), self.frame.query());
+        let searching = !query.is_empty();
+        let now = (Some(page), query);
+        let again = self.shown.replace(now.clone()) == now;
+        let place = || self.places.borrow().get(&page).cloned();
+        let place = match self.list.current().filter(|_| again) {
+            None if !searching => place(),
+            current => current,
+        };
+        let aim = self.aim.borrow().clone();
+        let entering = self.entering.get() && !searching;
+        if entering && entries.iter().any(Entry::chosen) {
+            self.entering.set(false);
+        }
+        let focus = self.list.held() || entering;
+        let mixed = !searching && page == Page::Installed;
+        self.list.set(entries, mixed, focus, |entry| match &aim {
+            Some(word) => entry.named(word),
+            None => place.as_ref().is_some_and(|place| entry.same(place)),
+        });
+        let label = match searching {
+            true => t("Search", &[]),
+            false => page.label(),
+        };
+        self.list.name(&label);
+        if self.ready.get() {
+            self.aim.take();
+        }
+    }
+
+    pub fn hint(&self) {
+        let searching = !self.frame.query().is_empty();
+        let mut pairs: Vec<keys::Hint> = match () {
+            _ if self.frame.listing() => {
+                vec![("Up Down", t("pages", &[])), ("Enter", t("open", &[]))]
+            }
+            _ if self.frame.typing() => vec![("Down", t("results", &[]))],
+            _ if self.list.held() => vec![("Up Down", t("move", &[]))],
+            _ => vec![("Enter", t("press", &[]))],
+        };
+        pairs.push(("Tab", t("next", &[])));
+        if self.list.held() {
+            pairs.push(("", t("type to search", &[])));
+        }
+        let leaves = if searching { "clear" } else { "close" };
+        pairs.push(("Esc", t(leaves, &[])));
+        self.frame.hint(&pairs);
+    }
+
+    pub fn pressed(self: &Rc<Self>, pressed: Pressed) {
+        match pressed {
+            Pressed::Moved => self.hint(),
+        }
+    }
+}

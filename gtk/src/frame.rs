@@ -1,0 +1,219 @@
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use software_core::pages::Page;
+use solanum_common::look::gtk;
+use solanum_common::look::gtk::prelude::*;
+use solanum_common::look::gtk::{gdk, glib};
+use solanum_common::words::t;
+
+use crate::row::{caption, say};
+use crate::sheet::caps;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Moved {
+    Page(Page),
+    Searched,
+    Enter,
+    Leave,
+}
+
+type Heard = Rc<dyn Fn(Moved)>;
+
+pub struct Frame {
+    pub root: gtk::Box,
+    pub side: gtk::Box,
+    pub body: gtk::Box,
+    search: gtk::SearchEntry,
+    pages: gtk::ListBox,
+    title: gtk::Label,
+    help: gtk::Label,
+    hints: gtk::FlowBox,
+    quiet: Cell<bool>,
+    heard: RefCell<Option<Heard>>,
+}
+
+fn search() -> gtk::SearchEntry {
+    let search = gtk::SearchEntry::new();
+    search.set_placeholder_text(Some(&t("Type to search", &[])));
+    search.set_width_chars(8);
+    search.set_max_width_chars(24);
+    search.update_property(&[gtk::accessible::Property::Label(&t("Search", &[]))]);
+    search
+}
+
+fn entry(page: Page) -> gtk::ListBoxRow {
+    let row = gtk::ListBoxRow::new();
+    row.set_child(Some(&caption(&page.label(), "page")));
+    row.update_property(&[gtk::accessible::Property::Label(&page.label())]);
+    row
+}
+
+fn hints() -> gtk::FlowBox {
+    let hints = gtk::FlowBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .can_focus(false)
+        .max_children_per_line(32)
+        .column_spacing(16)
+        .row_spacing(4)
+        .build();
+    hints.add_css_class("hints");
+    hints
+}
+
+impl Frame {
+    pub fn new() -> Rc<Frame> {
+        let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        root.add_css_class("frame");
+        let search = search();
+        search.set_key_capture_widget(Some(&root));
+        let pages = gtk::ListBox::new();
+        pages.add_css_class("pages");
+        pages.update_property(&[gtk::accessible::Property::Label(&t("Pages", &[]))]);
+        let entries = Page::ALL.map(entry);
+        entries.iter().for_each(|row| pages.append(row));
+        let side = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        side.add_css_class("sidebar");
+        side.append(&search);
+        side.append(&pages);
+        let (title, help) = (caption("", "title"), caption("", "help"));
+        help.set_wrap(true);
+        let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        body.set_vexpand(true);
+        let hints = hints();
+        let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        content.add_css_class("content");
+        content.set_hexpand(true);
+        content.append(&title);
+        content.append(&help);
+        content.append(&body);
+        content.append(&hints);
+        root.append(&side);
+        root.append(&content);
+        let frame = Rc::new(Frame {
+            root,
+            side,
+            body,
+            search,
+            pages,
+            title,
+            help,
+            hints,
+            quiet: Cell::new(false),
+            heard: RefCell::default(),
+        });
+        frame.listen();
+        frame
+    }
+
+    fn listen(self: &Rc<Self>) {
+        let frame = Rc::downgrade(self);
+        self.pages.connect_row_selected(move |_, row| {
+            let frame = frame.upgrade().filter(|frame| !frame.quiet.get());
+            let page = row.and_then(|row| Page::ALL.get(usize::try_from(row.index()).ok()?));
+            if let (Some(frame), Some(page)) = (frame, page) {
+                frame.hear(Moved::Page(*page));
+            }
+        });
+        let frame = Rc::downgrade(self);
+        self.pages.connect_row_activated(move |_, _| {
+            frame
+                .upgrade()
+                .iter()
+                .for_each(|frame| frame.hear(Moved::Enter));
+        });
+        let frame = Rc::downgrade(self);
+        self.search.connect_search_changed(move |_| {
+            let frame = frame.upgrade();
+            frame.iter().for_each(|frame| frame.hear(Moved::Searched));
+        });
+        let frame = Rc::downgrade(self);
+        self.search.connect_activate(move |_| {
+            frame
+                .upgrade()
+                .iter()
+                .for_each(|frame| frame.hear(Moved::Enter));
+        });
+        let frame = Rc::downgrade(self);
+        self.search.connect_stop_search(move |_| {
+            frame
+                .upgrade()
+                .iter()
+                .for_each(|frame| frame.hear(Moved::Leave));
+        });
+        let down = gtk::EventControllerKey::new();
+        down.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let frame = Rc::downgrade(self);
+        down.connect_key_pressed(move |_, key, _, _| {
+            let down = matches!(key, gdk::Key::Down | gdk::Key::KP_Down);
+            let frame = frame.upgrade().filter(|_| down);
+            frame.iter().for_each(|frame| frame.hear(Moved::Enter));
+            glib::Propagation::from(down)
+        });
+        self.search.add_controller(down);
+    }
+
+    pub fn on_move(&self, heard: impl Fn(Moved) + 'static) {
+        self.heard.replace(Some(Rc::new(heard)));
+    }
+
+    fn hear(&self, moved: Moved) {
+        let heard = self.heard.borrow().clone();
+        if let Some(heard) = heard {
+            heard(moved);
+        }
+    }
+
+    pub fn query(&self) -> String {
+        self.search.text().trim().to_lowercase()
+    }
+
+    pub fn clear(&self) {
+        self.search.set_text("");
+    }
+
+    pub fn typing(&self) -> bool {
+        let focus = self.root.root().and_then(|root| root.focus());
+        focus.is_some_and(|focus| focus.is_ancestor(&self.search))
+    }
+
+    pub fn find(&self) {
+        if !self.typing() {
+            self.search.grab_focus();
+            self.search.set_position(-1);
+        }
+    }
+
+    pub fn listing(&self) -> bool {
+        let focus = self.root.root().and_then(|root| root.focus());
+        focus.is_some_and(|focus| focus.is_ancestor(&self.pages))
+    }
+
+    pub fn enter(&self) -> bool {
+        let row = self.pages.selected_row();
+        let row = row.or_else(|| self.pages.row_at_index(0));
+        row.is_some_and(|row| row.grab_focus())
+    }
+
+    pub fn select(&self, page: Option<Page>) {
+        let at = Page::ALL.iter().position(|each| Some(*each) == page);
+        let row = at.and_then(|at| self.pages.row_at_index(at as i32));
+        self.quiet.set(true);
+        self.pages.select_row(row.as_ref());
+        self.quiet.set(false);
+    }
+
+    pub fn head(&self, title: &str, help: &str) {
+        self.title.set_text(title);
+        say(&self.help, help);
+    }
+
+    pub fn hint(&self, pairs: &[(&str, String)]) {
+        self.hints.remove_all();
+        for (keys, word) in pairs {
+            let pair = caps(keys);
+            pair.append(&caption(word, "hint"));
+            self.hints.append(&pair);
+        }
+    }
+}

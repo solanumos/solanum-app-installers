@@ -1,0 +1,48 @@
+scrolledwindow.list {
+  margin-top: 8px;
+}
+
+listview.rows {
+  padding: 0 16px 24px;
+}
+
+listview.rows > row label.heading {
+  padding: 16px 16px 8px;
+}
+
+listview.rows > row label.help {
+  color: var(--soft);
+}
+
+listview.rows > row > box > label.help {
+  padding: 8px 16px;
+}
+
+listview.rows box.line {
+  padding: 8px 16px;
+  min-height: 40px;
+  box-shadow: inset 0 -1px 0 0 var(--line);
+}
+
+listview.rows label.label {
+  font-weight: 600;
+}
+
+listview.rows > row:selected box.line {
+  box-shadow: inset 0 0 0 1px var(--fg-2);
+}
+
+listview.rows > row:focus-within box.line,
+listview.rows box.line.critical {
+  --ink: var(--bg);
+  --paper: var(--fg);
+  --soft: var(--bg);
+  background-color: var(--fg);
+  color: var(--bg);
+  box-shadow: none;
+}
+
+listview.rows > row:focus-within box.line.critical {
+  outline: 2px solid var(--bg);
+  outline-offset: -4px;
+}
