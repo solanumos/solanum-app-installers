@@ -22,6 +22,7 @@ use crate::list::{List, Pressed};
 use crate::notice::Notice;
 use crate::pane::Pane;
 use crate::running::Running;
+use crate::sheet;
 use crate::tray::Tray;
 
 const WIDE: i32 = 1180;
@@ -269,6 +270,7 @@ impl Window {
         match key {
             gdk::Key::Tab => self.tab(back),
             gdk::Key::ISO_Left_Tab => self.tab(true),
+            gdk::Key::question if !typing => sheet::open(&self.window),
             gdk::Key::slash if !typing => self.frame.find(),
             _ => return false,
         }
@@ -441,6 +443,7 @@ impl Window {
             false => "close",
         };
         pairs.push(("Esc", t(leaves, &[])));
+        pairs.push(("?", t("keys", &[])));
         self.frame.hint(&pairs);
     }
 
