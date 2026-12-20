@@ -73,6 +73,7 @@ impl Preview {
             (0, 0) => None,
             (0, ..0) => Some(t("Frees %s", &[&space])),
             (0, _) => Some(t("Takes %s", &[&space])),
+            (bytes, 0) => Some(t("Downloads %s", &[&size(bytes)])),
             (bytes, ..0) => Some(t("Downloads %s, and frees %s", &[&size(bytes), &space])),
             (bytes, _) => Some(t("Downloads %s, and takes %s", &[&size(bytes), &space])),
         }
