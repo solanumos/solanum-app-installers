@@ -2,7 +2,7 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::thread;
+use std::thread::{self, JoinHandle};
 
 use solanum_common::events::{Event, Kind as Said};
 use solanum_common::words::t;
@@ -78,6 +78,7 @@ pub enum Told {
 enum Work {
     Ask(Ask),
     Heard(Heard),
+    End,
 }
 
 type Tell = Arc<dyn Fn(Told) + Send + Sync>;
@@ -86,6 +87,7 @@ type Running = Arc<Mutex<Option<Runner>>>;
 pub struct Model {
     work: Sender<Work>,
     running: Running,
+    thread: Mutex<Option<JoinHandle<()>>>,
 }
 
 struct Worker {
@@ -173,10 +175,22 @@ impl Model {
             queue: Queue::default(),
             job: None,
         };
-        thread::Builder::new()
+        let thread = thread::Builder::new()
             .name("software-model".to_string())
             .spawn(move || worker.serve(waiting))?;
-        Ok(Model { work, running })
+        Ok(Model {
+            work,
+            running,
+            thread: Mutex::new(Some(thread)),
+        })
+    }
+
+    pub fn end(&self) {
+        let _ = self.work.send(Work::End);
+        let mut thread = self.thread.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(thread) = thread.take() {
+            let _ = thread.join();
+        }
     }
 
     pub fn ask(&self, ask: Ask) {
@@ -204,6 +218,7 @@ impl Worker {
     fn serve(mut self, waiting: Receiver<Work>) {
         for work in waiting {
             match work {
+                Work::End => return,
                 Work::Ask(ask) => self.asked(ask),
                 Work::Heard(Heard::Event(event)) => self.heard(event),
                 Work::Heard(Heard::Ended(ending)) => {
