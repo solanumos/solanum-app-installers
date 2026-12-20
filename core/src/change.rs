@@ -6,7 +6,7 @@ use serde::{Serialize, Serializer};
 
 pub const MOST: usize = 100;
 const ID: &str = "[a-z0-9][a-z0-9-]{0,39}";
-const PACKAGE: &str = "[a-z0-9][a-z0-9+.-]{0,99}";
+const PACKAGE: &str = "[a-z0-9](?:[a-z0-9+.-]{0,98}[a-z0-9+.])?";
 const FLATPAK: &str = "[A-Za-z_][A-Za-z0-9_-]{0,63}(?:\\.[A-Za-z_][A-Za-z0-9_-]{0,63}){2,7}";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
