@@ -9,7 +9,7 @@ use solanum_common::words::t;
 
 use crate::changes::Asked;
 use crate::work::{Work, say};
-use crate::{flathub, packages, pinned, setup, vendors};
+use crate::{flathub, packages, pinned, placed, setup, vendors};
 
 pub type Step<'a> = Box<dyn Fn() -> Result<(), Trouble> + 'a>;
 
@@ -63,6 +63,9 @@ fn steps<'a>(work: &'a Work, asked: &'a Asked, kit: Option<&'static Kit>) -> Vec
 
 pub fn install(work: &Work, asked: &Asked) -> Result<(), Trouble> {
     let (name, kit) = (&asked.parts.name, kits::find(&asked.change.key));
+    if let Some(why) = kit.and_then(placed::taken) {
+        return Err(Trouble::Failed(why));
+    }
     let steps = steps(work, asked, kit);
     if steps.is_empty() {
         say(Kind::Ok, &t("%s is installed already", &[name]));
@@ -85,7 +88,7 @@ pub fn remove(work: &Work, asked: &Asked) -> Result<(), Trouble> {
     }
     let kit = kits::find(&asked.change.key);
     if let Some(kit) = kit {
-        setup::undo(work, kit)?;
+        any |= setup::undo(work, kit)?;
     }
     if let Some(stays) = kit.and_then(setup::stays).filter(|_| any) {
         say(Kind::Note, &t(stays, &[]));

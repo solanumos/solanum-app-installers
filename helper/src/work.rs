@@ -205,4 +205,8 @@ impl Work {
             .map_err(|error| Trouble::Failed(format!("{failed}: {error}")))?;
         ended.or(failed)
     }
+
+    pub fn run(&self, command: &mut Command, limit: Duration, failed: &str) -> Result<(), Trouble> {
+        self.watch(command, limit, failed, &mut |line| say(Kind::Log, line))
+    }
 }

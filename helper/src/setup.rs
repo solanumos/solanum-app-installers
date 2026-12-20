@@ -11,7 +11,7 @@ use solanum_common::words::t;
 use crate::apply::Step;
 use crate::person::Person;
 use crate::work::{Work, quiet, say};
-use crate::{engine, flathub};
+use crate::{engine, flathub, placed};
 
 const FIRST: u64 = 100_000;
 const COUNT: u64 = 65_536;
@@ -138,6 +138,8 @@ pub fn steps<'a>(work: &'a Work, kit: &'static Kit) -> Vec<Step<'a>> {
     let mut steps: Vec<Step<'a>> = match kit.id {
         "docker" => vec![Box::new(|| docker(work))],
         "podman" => vec![Box::new(|| podman(work))],
+        "kubernetes" => vec![Box::new(|| placed::kind(work))],
+        "toolbox" => vec![Box::new(|| placed::toolbox(work))],
         "gaming" => vec![Box::new(|| mangohud(work))],
         _ => Vec::new(),
     };
@@ -159,13 +161,15 @@ pub fn stays(kit: &Kit) -> Option<&'static str> {
         "docker" => "Docker's images and volumes stay in /var/lib/docker",
         "podman" => "Your containers and images stay in ~/.local/share/containers",
         "mise" => "The languages mise installed stay in ~/.local/share/mise",
+        "toolbox" => "The IDEs Toolbox installed stay in ~/.local/share/JetBrains",
         _ => return None,
     })
 }
 
-pub fn undo(work: &Work, kit: &'static Kit) -> Result<(), Trouble> {
-    match kit.id {
-        "docker" | "podman" => engine::settle(work.person.as_ref()),
-        _ => Ok(()),
+pub fn undo(work: &Work, kit: &'static Kit) -> Result<bool, Trouble> {
+    let any = placed::remove(kit)?;
+    if matches!(kit.id, "docker" | "podman") {
+        engine::settle(work.person.as_ref())?;
     }
+    Ok(any)
 }
