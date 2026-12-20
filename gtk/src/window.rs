@@ -20,6 +20,7 @@ use crate::icons::Icons;
 use crate::list::{List, Pressed};
 use crate::notice::Notice;
 use crate::pane::Pane;
+use crate::running::Running;
 
 const WIDE: i32 = 1180;
 const HIGH: i32 = 720;
@@ -31,6 +32,7 @@ pub struct Window {
     pub list: Rc<List>,
     pub pane: Pane,
     pub icons: Icons,
+    pub running: Running,
     pub form: Rc<Form>,
     pub notice: Notice,
     pub model: Model,
@@ -73,6 +75,7 @@ impl Window {
             list: List::new(icons.clone()),
             pane: Pane::new(icons.clone()),
             icons,
+            running: Running::new(),
             form: Form::new(),
             notice: Notice::new(),
             model,
@@ -104,10 +107,12 @@ impl Window {
         self.middle.append(&self.list.root);
         self.middle.append(&self.pane.root);
         let body = &self.frame.body;
+        body.append(&self.running.root);
         body.append(&self.middle);
         body.append(&self.form.root);
         self.frame.foot.append(&self.notice.root);
         self.window.set_child(Some(&self.frame.root));
+        self.running.show(None);
         self.frame.select(Some(Page::Apps));
     }
 
@@ -134,6 +139,12 @@ impl Window {
         self.pane.shot.on_want(move |url| {
             if let Some(window) = window.upgrade() {
                 window.model.ask(Ask::Shot(url));
+            }
+        });
+        let window = Rc::downgrade(self);
+        self.running.stop.connect_clicked(move |_| {
+            if let Some(window) = window.upgrade() {
+                window.stop();
             }
         });
     }
@@ -179,10 +190,11 @@ impl Window {
         self.window.add_controller(keys);
     }
 
-    fn zones(&self) -> [gtk::Widget; 4] {
+    fn zones(&self) -> [gtk::Widget; 5] {
         [
             self.list.root.clone().upcast(),
             self.form.root.clone().upcast(),
+            self.running.root.clone().upcast(),
             self.pane.root.clone().upcast(),
             self.frame.side.clone().upcast(),
         ]
@@ -300,6 +312,9 @@ impl Window {
     pub fn load(self: &Rc<Self>) {
         let (page, query) = (self.page.get(), self.frame.query());
         let searching = !query.is_empty();
+        self.running
+            .root
+            .set_visible(page == Page::Running && !searching && self.job.borrow().is_some());
         self.frame.select(Some(page).filter(|_| !searching));
         match searching {
             true => self.head_search(&query),

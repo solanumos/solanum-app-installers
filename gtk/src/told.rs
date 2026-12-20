@@ -71,6 +71,7 @@ impl Window {
 
     fn went_on(self: &Rc<Self>) {
         let job = self.job.borrow().clone();
+        self.running.show(job.as_ref());
         let word = match &job {
             Some(job) if job.over() => String::new(),
             Some(job) if job.pieces.len() > 1 => {
@@ -83,6 +84,8 @@ impl Window {
         self.frame.word(Page::Running, &word);
         if self.page.get() == Page::Running && self.frame.query().is_empty() {
             self.fill(self.went());
+        } else {
+            self.running.root.set_visible(false);
         }
     }
 
@@ -129,7 +132,10 @@ impl Window {
         }
         match event.kind {
             Kind::Rule | Kind::Result | Kind::Fail | Kind::Note => self.went_on(),
-            _ => {}
+            _ => self.running.show(self.job.borrow().as_ref()),
+        }
+        if self.page.get() != Page::Running {
+            self.running.root.set_visible(false);
         }
         self.saying();
     }

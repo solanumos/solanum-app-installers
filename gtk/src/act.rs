@@ -174,6 +174,7 @@ impl Window {
             job.stopping = true;
             self.model.stop();
         }
+        self.running.show(self.job.borrow().as_ref());
         self.looked();
     }
 }

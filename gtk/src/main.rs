@@ -9,6 +9,7 @@ mod list;
 mod notice;
 mod pane;
 mod row;
+mod running;
 mod sheet;
 mod shot;
 mod told;
