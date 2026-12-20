@@ -22,6 +22,8 @@ const USAGE: &str = "usage: solanum-software list [PAGE] [--installed] [--json]
        solanum-software engine [docker | podman] [--events] [--json]
        solanum-software ports [localhost | all] [--events] [--json]
        solanum-software sources [add flathub | add NAME] [--events] [--json]
+       solanum-software databases [start NAME | stop NAME | remove NAME] [--yes] [--json]
+       solanum-software web [add NAME ADDRESS [ICON] | remove NAME | open NAME] [--json]
 
 A PAGE is apps, installed, debian, flathub, packages, tools, extras or web. A THING
 is one of Solanum's picks (gimp), a dev tool or an extra (docker, gaming), a Debian
@@ -72,7 +74,10 @@ fn fits(words: &[&str], options: &[String]) -> bool {
         words,
         ["install" | "remove" | "queue", _, ..] | ["engine" | "ports", _] | ["sources", "add", _]
     );
-    let asks = matches!(words, ["install" | "remove" | "queue", ..]);
+    let asks = matches!(
+        words,
+        ["install" | "remove" | "queue", ..] | ["databases", "remove", _]
+    );
     let told = matches!(words, ["list" | "search" | "show", ..] | [_]);
     options.iter().all(|option| match option.as_str() {
         "--json" => told,
@@ -101,6 +106,13 @@ fn act(words: &[&str], options: Options) -> Option<Done> {
         ["ports", ports] => places::open(ports, options),
         ["sources"] => places::sources(options),
         ["sources", "add", name] => places::add(name, options),
+        ["databases"] => yours::databases(options),
+        ["databases", act, name] => yours::database(act, name, options),
+        ["web"] => yours::sites(options),
+        ["web", "add", name, address] => yours::add(name, address, None),
+        ["web", "add", name, address, icon] => yours::add(name, address, Some(icon)),
+        ["web", "remove", name] => yours::remove(name),
+        ["web", "open", name] => yours::open(name),
         _ => return None,
     })
 }
