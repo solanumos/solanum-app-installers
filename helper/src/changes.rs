@@ -67,16 +67,12 @@ fn asked(call: &Call, person: Option<&Person>) -> Result<Vec<Asked>, String> {
     Ok(all)
 }
 
-fn told(work: &Work, all: &[Asked], said: &mut Vec<String>) -> Result<bool, Trouble> {
+fn previewed(all: &[Asked]) -> Result<Preview, String> {
     let changes: Vec<Change> = all.iter().map(|asked| asked.change.clone()).collect();
-    let mut preview = match Preview::make(&changes) {
-        Ok(preview) => preview,
-        Err(why) if all.iter().any(|asked| !asked.installs()) => return Err(why.into()),
-        Err(why) => {
-            say(Kind::Warn, &why);
-            return Ok(false);
-        }
-    };
+    Preview::make(&changes)
+}
+
+fn told(work: &Work, mut preview: Preview, said: &mut Vec<String>) -> Result<bool, Trouble> {
     if let Some(why) = preview.refused() {
         return Err(why.into());
     }
@@ -131,7 +127,11 @@ fn ready(work: &Work, all: &[Asked]) -> Result<Held, Trouble> {
     }
     apt_free()?;
     let mut said = Vec::new();
-    let whole = told(work, all, &mut said)?;
+    let whole = match previewed(all) {
+        Ok(preview) => told(work, preview, &mut said)?,
+        Err(why) if all.iter().any(|asked| !asked.installs()) => return Err(why.into()),
+        Err(_) => false,
+    };
     let has = packages::installed();
     let installs = || all.iter().filter(|asked| asked.installs());
     if !installs().any(|asked| !asked.missing(&has).is_empty() || !asked.parts.debs.is_empty()) {
@@ -146,7 +146,7 @@ fn ready(work: &Work, all: &[Asked]) -> Result<Held, Trouble> {
     work.ahead(|| sources::ready(work, &names))?;
     known(all, &has)?;
     if !whole {
-        told(work, all, &mut said)?;
+        told(work, previewed(all)?, &mut said)?;
     }
     Ok(held)
 }
