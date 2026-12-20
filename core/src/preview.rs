@@ -1,6 +1,8 @@
 use solanum_common::words::t;
 
 use crate::change::{Act, Change};
+use crate::job::Named;
+use crate::keys::run;
 use crate::parts::Parts;
 use crate::plan::{Plan, Wish};
 use crate::sizes::{listed, size};
@@ -12,6 +14,30 @@ pub struct Preview {
     pub vendors: Vec<String>,
     pub releases: Vec<String>,
     pub flathub: bool,
+}
+
+pub fn sum(changes: &[Named]) -> String {
+    let names = |act: Act| -> Vec<String> {
+        let some = changes.iter().filter(|named| named.change.act == act);
+        some.map(|named| named.name.clone()).collect()
+    };
+    let (new, gone) = (names(Act::Install), names(Act::Remove));
+    match (new.is_empty(), gone.is_empty()) {
+        (false, false) => t(
+            "Install %s, and remove %s",
+            &[&listed(&new), &listed(&gone)],
+        ),
+        (_, true) => t("Install %s", &[&listed(&new)]),
+        (true, _) => t("Remove %s", &[&listed(&gone)]),
+    }
+}
+
+pub fn go(changes: &[Named]) -> String {
+    match changes {
+        [only] if only.change.act == Act::Install => t("Install", &[]),
+        [_] => t("Remove", &[]),
+        all => run(all.len()),
+    }
 }
 
 pub fn refusal(names: &[String]) -> String {
