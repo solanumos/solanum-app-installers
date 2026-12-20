@@ -37,6 +37,7 @@ impl Desk {
             Told::Busy(text) => vec![Shows::Notice(Status::Running, text)],
             Told::Said(said) => self.said(said),
             Told::Shot(url, shot) => vec![Shows::Shot(url, shot)],
+            Told::Idle => self.ended().into_iter().collect(),
         }
     }
 

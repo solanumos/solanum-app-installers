@@ -74,6 +74,7 @@ pub enum Told {
     Busy(String),
     Said(Result<String, String>),
     Shot(String, Result<PathBuf, String>),
+    Idle,
 }
 
 enum Work {
@@ -234,9 +235,12 @@ impl Worker {
             match work {
                 Work::End => return,
                 Work::Ask(ask) => {
-                    let starts = usize::from(ask.starts());
+                    let starts = ask.starts();
                     self.asked(ask);
-                    self.starting.fetch_sub(starts, Ordering::SeqCst);
+                    if starts {
+                        self.starting.fetch_sub(1, Ordering::SeqCst);
+                        self.idle();
+                    }
                 }
                 Work::Heard(Heard::Event(event)) => self.heard(event),
                 Work::Heard(Heard::Ended(ending)) => {
@@ -419,5 +423,11 @@ impl Worker {
         self.store = Store::read();
         (self.tell)(Told::Read(self.store.problem.clone()));
         self.next();
+    }
+
+    fn idle(&self) {
+        if self.job.is_none() {
+            (self.tell)(Told::Idle);
+        }
     }
 }
