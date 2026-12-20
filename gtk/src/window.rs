@@ -264,9 +264,13 @@ impl Window {
         }
     }
 
+    fn typing(&self) -> bool {
+        let focus = gtk::prelude::RootExt::focus(&self.window);
+        focus.is_some_and(|focus| focus.is::<gtk::Editable>())
+    }
+
     fn key(&self, key: gdk::Key, back: bool) -> bool {
-        let typing = gtk::prelude::RootExt::focus(&self.window)
-            .is_some_and(|focus| focus.is::<gtk::Editable>());
+        let typing = self.typing();
         match key {
             gdk::Key::Tab => self.tab(back),
             gdk::Key::ISO_Left_Tab => self.tab(true),
@@ -443,7 +447,9 @@ impl Window {
             false => "close",
         };
         pairs.push(("Esc", t(leaves, &[])));
-        pairs.push(("?", t("keys", &[])));
+        if !self.typing() {
+            pairs.push(("?", t("keys", &[])));
+        }
         self.frame.hint(&pairs);
     }
 
