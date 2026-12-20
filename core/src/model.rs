@@ -377,9 +377,10 @@ impl Worker {
     }
 
     fn over(&mut self, job: Job) {
-        *locked(&self.running) = None;
+        let runner = locked(&self.running).take();
+        let stopped = runner.is_some_and(|runner| runner.stopped());
         after::over(&job);
-        let left = match job.ok() {
+        let left = match job.ok() && !stopped {
             true => Vec::new(),
             false => self.queue.clear(),
         };

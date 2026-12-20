@@ -124,6 +124,10 @@ impl Runner {
         self.write(&json!({"kind": "answer", "text": text}));
     }
 
+    pub fn stopped(&self) -> bool {
+        self.stopped.load(Ordering::SeqCst)
+    }
+
     pub fn stop(&self) {
         self.stopped.store(true, Ordering::SeqCst);
         self.write(&json!({"kind": "stop"}));
