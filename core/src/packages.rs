@@ -178,6 +178,15 @@ pub fn unoffered(names: &[String]) -> Result<Vec<String>, String> {
         .collect())
 }
 
+impl Package {
+    pub(crate) fn named(name: &str) -> Package {
+        Package {
+            name: name.to_string(),
+            ..Package::default()
+        }
+    }
+}
+
 impl Packages {
     pub fn read() -> Result<Packages, String> {
         let all = open()?.packages()?;
@@ -191,6 +200,10 @@ impl Packages {
 
     pub fn get(&self, name: &str) -> Option<&Package> {
         self.at.get(name).and_then(|at| self.all.get(*at))
+    }
+
+    pub fn listed(&self) -> bool {
+        self.all.iter().any(|package| !package.installed)
     }
 
     pub fn installed(&self, name: &str) -> bool {
