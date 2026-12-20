@@ -269,7 +269,10 @@ impl Job {
                 piece.status = status;
             }
         }
-        self.keep(&ending.errors);
+        let known = matches!(ending.code, Some(DISMISSED | NOT_ALLOWED | stop::CODE));
+        if !self.failed && !ending.ok() && !ending.stopped && !known {
+            self.keep(&ending.errors);
+        }
         self.question = None;
         self.ending = Some(ending);
     }
