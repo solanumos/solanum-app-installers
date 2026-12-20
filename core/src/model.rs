@@ -407,26 +407,50 @@ impl Worker {
     }
 
     fn over(&mut self, job: Job) {
-        let runner = locked(&self.running).take();
-        let stopped = runner.is_some_and(|runner| runner.stopped());
+        let stopped = self.stopped();
         after::over(&job);
         let left = match job.ok() && !stopped {
             true => Vec::new(),
             false => self.queue.clear(),
         };
+        let more = !self.queue.waiting().is_empty();
+        if !more {
+            locked(&self.running).take();
+        }
         (self.tell)(Told::Past(history::read()));
         (self.tell)(Told::Over(job));
+        self.not_run(left);
+        self.store = Store::read();
+        (self.tell)(Told::Read(self.store.problem.clone()));
+        if more {
+            self.go_on();
+        }
+    }
+
+    fn go_on(&mut self) {
+        let left = match self.stopped() {
+            true => self.queue.clear(),
+            false => Vec::new(),
+        };
+        self.next();
+        self.idle();
+        self.not_run(left);
+    }
+
+    fn stopped(&self) -> bool {
+        locked(&self.running).as_ref().is_some_and(Runner::stopped)
+    }
+
+    fn not_run(&self, left: Vec<Named>) {
         if !left.is_empty() {
             (self.tell)(Told::NotRun(left));
             (self.tell)(Told::Waiting(Vec::new()));
         }
-        self.store = Store::read();
-        (self.tell)(Told::Read(self.store.problem.clone()));
-        self.next();
     }
 
     fn idle(&self) {
         if self.job.is_none() {
+            locked(&self.running).take();
             (self.tell)(Told::Idle);
         }
     }

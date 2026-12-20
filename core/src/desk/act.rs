@@ -191,8 +191,8 @@ impl Desk {
     pub fn stop(&mut self) -> Vec<Shows> {
         if let Some(job) = self.job.as_mut().filter(|job| !job.over()) {
             job.stopping = true;
-            self.model.stop();
         }
+        self.model.stop();
         self.went_on()
     }
 
