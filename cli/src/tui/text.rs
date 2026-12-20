@@ -111,6 +111,14 @@ pub fn tag(status: Status) -> String {
     format!("{} {}", square(status), pad(&status.caps(), 5))
 }
 
+pub fn beating(status: Status, beat: bool) -> String {
+    let tag = tag(status);
+    match status {
+        Status::Running if beat && !console() => tag.replacen('▩', "▦", 1),
+        _ => tag,
+    }
+}
+
 pub fn choice(text: &str, on: bool, room: usize) -> Line<'static> {
     let text = cut(text, room.saturating_sub(3));
     match on {

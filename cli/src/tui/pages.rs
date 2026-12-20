@@ -13,6 +13,7 @@ use super::dialog::Dialog;
 use super::list::List;
 
 const SHOWN: Duration = Duration::from_secs(12);
+const BEAT: Duration = Duration::from_millis(120);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Zone {
@@ -43,6 +44,8 @@ pub struct Pages {
     pub known: Option<(Key, Details)>,
     pub notice: Option<Notice>,
     pub over: Vec<Over>,
+    pub beat: bool,
+    beaten: Instant,
     pub ended: bool,
 }
 
@@ -57,6 +60,8 @@ impl Pages {
             known: None,
             notice: None,
             over: Vec::new(),
+            beat: false,
+            beaten: Instant::now(),
             ended: false,
         };
         pages.load();
@@ -174,7 +179,7 @@ impl Pages {
             return;
         };
         let dialog = Dialog::new("", Text::default(), Vec::new());
-        self.over.push(Over::Row(dialog, entry.clone()));
+        self.over.push(Over::Row(dialog.follows(), entry.clone()));
     }
 
     fn works(&self) -> bool {
@@ -187,11 +192,18 @@ impl Pages {
         if self.notice.as_ref().is_some_and(late) {
             self.notice = None;
         }
+        if now.duration_since(self.beaten) >= BEAT {
+            (self.beat, self.beaten) = (!self.beat, now);
+        }
     }
 
     pub fn patience(&self) -> Option<Duration> {
         let until = self.notice.as_ref().and_then(|notice| notice.until);
-        let left = until.map(|until| until.saturating_duration_since(Instant::now()));
-        left.map(|left| left + Duration::from_millis(1))
+        let until = until.map(|until| until.saturating_duration_since(Instant::now()));
+        let busy = |notice: &Notice| notice.status == Status::Running;
+        match self.works() || self.notice.as_ref().is_some_and(busy) {
+            true => Some(until.map_or(BEAT, |until| until.min(BEAT))),
+            false => until.map(|until| until + Duration::from_millis(1)),
+        }
     }
 }

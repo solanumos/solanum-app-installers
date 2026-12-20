@@ -11,12 +11,14 @@ use solanum_common::words::t;
 
 use super::details::Text;
 use super::pages::{Notice, Over, Pages, Zone};
-use super::text::{bold, cut, dim, flip, pad, tag, tail, wide, wrap};
+use super::running;
+use super::text::{beating, bold, cut, dim, flip, pad, tail, wide, wrap};
 
 const SIDE: usize = 18;
 const SIDE_MOST: usize = 28;
 const ROOMY: usize = 16;
 const STRIP: usize = 2;
+const JOB: usize = 14;
 
 type Lines = Vec<Line<'static>>;
 
@@ -48,8 +50,8 @@ fn hinted(hints: &[Hint], width: usize) -> Lines {
         .collect()
 }
 
-fn noticed(notice: &Notice, width: usize) -> Lines {
-    let tag = tag(notice.status);
+fn noticed(notice: &Notice, beat: bool, width: usize) -> Lines {
+    let tag = beating(notice.status, beat);
     let gap = wide(&tag) + 1;
     let lines = wrap(&notice.text, width.saturating_sub(gap))
         .into_iter()
@@ -80,11 +82,14 @@ impl Pages {
         if let Over::Row(dialog, entry) = &mut over {
             dialog.title = entry.face(None).name;
             dialog.text = Text::of(entry, &self.known(entry));
+            if let Entry::Did(did) = entry {
+                dialog.text.output(&self.desk.output(did));
+            }
             let actions = self.desk.actions(Some(entry)).into_iter();
             dialog.items = actions.map(|action| action.label).collect();
         }
         let notice = self.notice.as_ref();
-        let mut foot = notice.map_or(Vec::new(), |notice| noticed(notice, width));
+        let mut foot = notice.map_or(Vec::new(), |notice| noticed(notice, self.beat, width));
         let room = height.saturating_sub(foot.len() + 3);
         let (lines, hints) = match &mut over {
             Over::Question(dialog, _) | Over::Answer(dialog, _) | Over::Row(dialog, _) => {
@@ -165,6 +170,12 @@ impl Pages {
         let help = wrap(&help, width).into_iter();
         let mut lines: Lines = help.map(|line| Line::from(dim(line))).collect();
         lines.push(Line::default());
+        let works = self.desk.on(Page::Running);
+        if let Some(job) = self.desk.job.as_ref().filter(|_| works) {
+            let room = (height.saturating_sub(lines.len()) / 2).min(JOB);
+            lines.extend(running::head(job, self.beat, width, room));
+            lines.push(Line::default());
+        }
         let held = matches!(self.zone, Zone::Rows);
         let room = height.saturating_sub(lines.len() + 1);
         let place = self.list.place(width, room);
@@ -243,7 +254,7 @@ impl Pages {
             false => vec![Line::default()],
         };
         if let Some(notice) = &self.notice {
-            lines.extend(noticed(notice, width));
+            lines.extend(noticed(notice, self.beat, width));
         }
         lines.extend(self.marks(width));
         lines.extend(hinted(&self.hints(), width));

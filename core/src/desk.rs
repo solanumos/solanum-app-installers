@@ -10,7 +10,7 @@ use solanum_common::status::Status;
 use solanum_common::words::t;
 
 use crate::change::Key;
-use crate::history::{self, Past};
+use crate::history::{self, Did, Past};
 use crate::items::{Details, Entry};
 use crate::job::{Job, Named};
 use crate::lists::View;
@@ -185,6 +185,15 @@ impl Desk {
 
     fn went(&self) -> Vec<Entry> {
         history::entries(self.job.as_ref(), &self.waiting, &self.past)
+    }
+
+    pub fn output(&self, did: &Did) -> Vec<&str> {
+        let ours = |job: &&Job| {
+            let mut pieces = job.pieces.iter();
+            pieces.any(|piece| Did::of(piece, job.over()) == *did)
+        };
+        let job = self.job.as_ref().filter(ours);
+        job.map_or_else(Vec::new, |job| job.last(usize::MAX))
     }
 
     pub fn word(&self) -> String {

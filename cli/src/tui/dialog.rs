@@ -22,6 +22,7 @@ pub struct Dialog {
     top: usize,
     last: usize,
     page: usize,
+    tail: bool,
 }
 
 impl Dialog {
@@ -34,6 +35,7 @@ impl Dialog {
             top: 0,
             last: 0,
             page: 1,
+            tail: false,
         }
     }
 
@@ -42,8 +44,14 @@ impl Dialog {
         self
     }
 
+    pub fn follows(mut self) -> Dialog {
+        self.tail = true;
+        self
+    }
+
     fn scroll(&mut self, by: isize) {
         self.top = self.top.saturating_add_signed(by).min(self.last);
+        self.tail &= self.top == self.last;
     }
 
     fn walk(&mut self, by: isize) {
@@ -94,7 +102,10 @@ impl Dialog {
         let items = self.items.len() + 1;
         self.page = height.saturating_sub(head + items).max(1);
         self.last = text.len().saturating_sub(self.page);
-        self.top = self.top.min(self.last);
+        self.top = match self.tail {
+            true => self.last,
+            false => self.top.min(self.last),
+        };
         let mut lines = vec![Line::from(bold(cut(&self.title, width))), Line::default()];
         lines.extend(text.into_iter().skip(self.top).take(self.page));
         if head == 3 {

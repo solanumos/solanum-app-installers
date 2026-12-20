@@ -3,12 +3,13 @@ use software_core::history::Did;
 use software_core::items::{Details, Entry, Item};
 use solanum_common::words::t;
 
-use super::text::{dim, wrap};
+use super::text::{bold, dim, wrap};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Look {
     Plain,
     Soft,
+    Strong,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -35,6 +36,7 @@ impl Text {
             lines.extend(wrapped.map(|line| match look {
                 Look::Plain => Line::from(line),
                 Look::Soft => Line::from(dim(line)),
+                Look::Strong => Line::from(bold(line)),
             }));
         }
         lines
@@ -53,6 +55,13 @@ impl Text {
         self.add(Look::Plain, &did.went());
         if let Some(again) = did.again() {
             self.add(Look::Soft, &t("Try again with: %s", &[&again]));
+        }
+    }
+
+    pub fn output(&mut self, lines: &[&str]) {
+        if !lines.is_empty() {
+            self.apart(Look::Strong, &t("Output", &[]));
+            lines.iter().for_each(|line| self.add(Look::Plain, line));
         }
     }
 

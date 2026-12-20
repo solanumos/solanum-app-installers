@@ -4,6 +4,7 @@ mod list;
 mod pages;
 mod paint;
 mod press;
+mod running;
 mod screen;
 mod text;
 
@@ -11,6 +12,7 @@ use std::io;
 use std::process::ExitCode;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use software_core::desk::Desk;
 use software_core::model::Told;
@@ -24,11 +26,14 @@ use crate::terminal;
 use pages::Pages;
 use screen::{Bell, Screen};
 
+const FRAME: Duration = Duration::from_millis(33);
+
 struct Loop {
     pages: Pages,
     screen: Screen,
     heard: Receiver<Told>,
     lent: Sender<()>,
+    drawn: Option<Instant>,
 }
 
 fn desk(bell: Bell, told: Sender<Told>, lent: Receiver<()>) -> io::Result<Desk> {
@@ -57,6 +62,7 @@ impl Loop {
             screen,
             heard,
             lent,
+            drawn: None,
         })
     }
 
@@ -80,13 +86,24 @@ impl Loop {
                 break;
             }
         }
+        self.drawn = None;
         self.screen.take_back()
     }
 
-    fn round(&mut self) -> io::Result<bool> {
+    fn draw(&mut self) -> io::Result<Option<Duration>> {
+        let since = self.drawn.map(|drawn| drawn.elapsed());
+        if let Some(early) = since.and_then(|since| FRAME.checked_sub(since)) {
+            return Ok(Some(early));
+        }
         self.pages.tick();
         self.screen.draw(|frame| self.pages.paint(frame))?;
-        let there = self.screen.wait(self.pages.patience());
+        self.drawn = Some(Instant::now());
+        Ok(self.pages.patience())
+    }
+
+    fn round(&mut self) -> io::Result<bool> {
+        let patience = self.draw()?;
+        let there = self.screen.wait(patience);
         if !there || stop::signalled() {
             return Ok(false);
         }
@@ -97,6 +114,7 @@ impl Loop {
             }
         }
         while let Some(key) = self.screen.key()? {
+            self.drawn = None;
             self.pages.press(key);
             if self.pages.ended {
                 break;
