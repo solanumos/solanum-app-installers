@@ -97,8 +97,8 @@ fn heard(asked: &mut Asked, shown: &mut Shown, runner: &Runner, event: &Event) {
     }
 }
 
-fn stopped(asked: &Asked) -> bool {
-    stop::signalled() || asked.options.events && events::stopped()
+pub fn stopped(options: Options) -> bool {
+    stop::signalled() || options.events && events::stopped()
 }
 
 fn followed(asked: &mut Asked, shown: &mut Shown) -> Result<(), String> {
@@ -110,7 +110,7 @@ fn followed(asked: &mut Asked, shown: &mut Shown) -> Result<(), String> {
     noted(asked);
     let mut stopping = false;
     loop {
-        if stopped(asked) && !stopping {
+        if stopped(asked.options) && !stopping {
             stopping = true;
             runner.stop();
             let before = Event::new(Kind::Note, &t("Stopping before the next change", &[]));

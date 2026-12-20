@@ -6,6 +6,7 @@ use software_core::job::{Job, Named};
 use software_core::model::{self, site};
 use software_core::preview::Preview;
 use software_core::queue::Queue;
+use software_core::stop;
 use software_core::store::Store;
 use solanum_common::events::{self, Event, Kind};
 use solanum_common::status::Status;
@@ -85,11 +86,15 @@ fn batches(changes: Vec<Named>, said: &[String], options: Options) -> Done {
             said,
             options,
         })?;
-        if !job.ok() {
+        let stopped = run::stopped(options) && !queue.waiting().is_empty();
+        if !job.ok() || stopped {
             for named in queue.clear() {
                 left(&named, options);
             }
-            return Ok(run::code(job.ending.as_ref()));
+            return Ok(match job.ok() {
+                true => ExitCode::from(stop::CODE as u8),
+                false => run::code(job.ending.as_ref()),
+            });
         }
     }
 }
