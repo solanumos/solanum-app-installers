@@ -1,3 +1,4 @@
+pub mod actions;
 pub mod after;
 pub mod appstream;
 pub mod catalogue;
