@@ -1,6 +1,7 @@
 use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use solanum_common::privilege::Caller;
 use solanum_common::run::{Limit, Output};
@@ -61,6 +62,12 @@ impl Person {
         }
         words.push(program.into());
         words
+    }
+
+    pub fn command(&self, program: &str) -> Command {
+        let mut command = Command::new(RUNUSER);
+        command.args(self.words(program));
+        command
     }
 
     pub fn capture(&self, limit: Limit, program: &str, args: &[&str]) -> io::Result<Output> {

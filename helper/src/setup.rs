@@ -4,6 +4,7 @@ use std::path::Path;
 use software_core::engine::{DAEMON, Engine, Ports, in_use};
 use software_core::follow::Trouble;
 use software_core::kits::{Kit, STEAM};
+use software_core::languages;
 use solanum_common::events::Kind;
 use solanum_common::run::Limit;
 use solanum_common::words::t;
@@ -11,7 +12,7 @@ use solanum_common::words::t;
 use crate::apply::Step;
 use crate::person::Person;
 use crate::work::{Work, quiet, say};
-use crate::{engine, flathub, placed};
+use crate::{engine, flathub, placed, yours};
 
 const FIRST: u64 = 100_000;
 const COUNT: u64 = 65_536;
@@ -125,7 +126,11 @@ fn own<'a>(work: &'a Work, kit: &'static Kit) -> Vec<Step<'a>> {
     let Some(person) = &work.person else {
         return Vec::new();
     };
+    if let Some(language) = languages::find(kit.id) {
+        return vec![Box::new(move || yours::language(work, person, language))];
+    }
     match kit.id {
+        "rust" => vec![Box::new(move || yours::rust(work, person))],
         "distrobox" => vec![Box::new(move || {
             ranges(person);
             Ok(())
@@ -161,13 +166,18 @@ pub fn stays(kit: &Kit) -> Option<&'static str> {
         "docker" => "Docker's images and volumes stay in /var/lib/docker",
         "podman" => "Your containers and images stay in ~/.local/share/containers",
         "mise" => "The languages mise installed stay in ~/.local/share/mise",
+        "rust" => "Your toolchains stay in ~/.rustup and ~/.cargo",
         "toolbox" => "The IDEs Toolbox installed stay in ~/.local/share/JetBrains",
         _ => return None,
     })
 }
 
 pub fn undo(work: &Work, kit: &'static Kit) -> Result<bool, Trouble> {
-    let any = placed::remove(kit)?;
+    let mut any = placed::remove(kit)?;
+    if let (Some(person), Some(language)) = (&work.person, languages::find(kit.id)) {
+        yours::drop_language(work, person, language)?;
+        any = true;
+    }
     if matches!(kit.id, "docker" | "podman") {
         engine::settle(work.person.as_ref())?;
     }

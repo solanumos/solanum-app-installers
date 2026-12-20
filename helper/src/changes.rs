@@ -1,5 +1,6 @@
 use software_core::change::{Act, Change, Kind as What};
 use software_core::follow::Trouble;
+use software_core::kits;
 use software_core::packages::unoffered;
 use software_core::parts::Parts;
 use software_core::preview::{Preview, refusal};
@@ -45,7 +46,7 @@ impl Asked {
     }
 }
 
-fn asked(call: &Call) -> Result<Vec<Asked>, String> {
+fn asked(call: &Call, person: Option<&Person>) -> Result<Vec<Asked>, String> {
     let mut all: Vec<Asked> = Vec::new();
     for word in &call.args {
         let change = Change::parse(word).ok_or_else(|| t("%s isn't a change", &[word]))?;
@@ -56,6 +57,10 @@ fn asked(call: &Call) -> Result<Vec<Asked>, String> {
         if parts.site.is_some() {
             let own = "%s is a web app, and web apps are yours: none is installed as root";
             return Err(t(own, &[&parts.name]));
+        }
+        if person.is_none() && kits::find(&change.key).is_some_and(|kit| kit.yours) {
+            let alone = "%s is set up for one person, so run this as yourself, not as root";
+            return Err(t(alone, &[&parts.name]));
         }
         all.push(Asked { change, parts });
     }
@@ -198,7 +203,7 @@ fn each(work: &Work, all: &[Asked]) -> Done {
 pub fn run(call: &Call) -> Done {
     stop::listen();
     let person = Person::of(&call.caller);
-    let all = match asked(call) {
+    let all = match asked(call, person.as_ref()) {
         Ok(all) => all,
         Err(why) => {
             say(Kind::Fail, &why);
