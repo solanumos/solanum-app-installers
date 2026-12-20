@@ -34,6 +34,7 @@ pub struct Pane {
     holds: gtk::Label,
     home: gtk::Button,
     address: gtk::Label,
+    last: RefCell<Option<Entry>>,
 }
 
 fn wrapped(class: &str) -> gtk::Label {
@@ -79,10 +80,13 @@ fn went(did: &Did) -> String {
 }
 
 fn open(address: &str) {
-    let opened = gio::AppInfo::launch_default_for_uri(address, gio::AppLaunchContext::NONE);
-    if let Err(error) = opened {
-        log::warn(format_args!("{address} doesn't open: {error}"));
-    }
+    let (context, stops) = (gio::AppLaunchContext::NONE, gio::Cancellable::NONE);
+    let own = address.to_string();
+    gio::AppInfo::launch_default_for_uri_async(address, context, stops, move |opened| {
+        if let Err(error) = opened {
+            log::warn(format_args!("{own} doesn't open: {error}"));
+        }
+    });
 }
 
 fn head(icon: &gtk::Image, words: [&gtk::Label; 2]) -> gtk::Box {
@@ -155,10 +159,22 @@ impl Pane {
             holds,
             home,
             address,
+            last: RefCell::default(),
+        }
+    }
+
+    fn turned_to(&self, entry: Option<&Entry>) {
+        let last = self.last.replace(entry.cloned());
+        let again = last
+            .zip(entry)
+            .is_some_and(|(last, entry)| last.same(entry));
+        if !again {
+            self.root.vadjustment().set_value(0.0);
         }
     }
 
     pub fn show(&self, entry: Option<&Entry>, marked: Option<Act>) {
+        self.turned_to(entry);
         let item = match entry {
             Some(Entry::Item(item)) => Some(item),
             _ => None,
