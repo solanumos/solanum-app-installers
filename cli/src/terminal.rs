@@ -39,8 +39,15 @@ pub fn end_with_pipe(ends: bool) {
     unsafe { libc::signal(libc::SIGPIPE, way) };
 }
 
+pub fn square(status: Status) -> &'static str {
+    match status.square() {
+        "▓" => "■",
+        square => square,
+    }
+}
+
 pub fn marked(status: Status, text: &str) -> String {
-    format!("{} {:<5} {text}", status.square(), status.caps())
+    format!("{} {:<5} {text}", square(status), status.caps())
 }
 
 impl Shown {
