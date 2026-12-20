@@ -173,19 +173,12 @@ impl Store {
             Press::OnlyInstalled,
             view.only_installed,
             "Only installed packages",
-            "Shows the packages you have, or all of them as you search",
+            "Shows the packages you have, or every package there is",
         )];
-        if let Some(problem) = &self.problem {
-            entries.push(Entry::note(problem));
-            return entries;
-        }
-        if !view.only_installed {
-            let count = self.packages.all.len();
-            entries.push(Entry::note(&t("Type to search %d packages", &[&count])));
-            return entries;
-        }
-        let mine = self.packages.all.iter().filter(|found| found.installed);
-        entries.extend(mine.map(|found| Entry::Item(self.package_item(found))));
+        entries.extend(self.problem.as_deref().map(Entry::note));
+        let all = self.packages.all.iter();
+        let shown = all.filter(|found| found.installed || !view.only_installed);
+        entries.extend(shown.map(|found| Entry::Item(self.package_item(found))));
         entries
     }
 

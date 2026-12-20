@@ -96,14 +96,7 @@ pub fn page(id: &str, options: Options) -> Done {
         only_installed: options.installed,
         largest_first: false,
     };
-    let mut entries = match page {
-        Page::Packages if !options.installed => {
-            let all = store.packages.all.iter();
-            all.map(|package| Entry::Item(store.package_item(package)))
-                .collect()
-        }
-        _ => store.page(page, &view),
-    };
+    let mut entries = store.page(page, &view);
     if page != Page::Tools {
         entries.retain(|entry| !matches!(entry, Entry::Button(_)));
     }
