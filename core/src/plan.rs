@@ -98,10 +98,17 @@ impl Plan {
         }
     }
 
-    fn settle(&mut self, cache: &Cache, before: &HashSet<String>) -> Result<(), String> {
+    fn settle(
+        &mut self,
+        cache: &Cache,
+        before: &HashSet<String>,
+        freeable: &dyn Fn(&String) -> bool,
+    ) -> Result<(), String> {
         let mut with = marked(cache, |package| package.marked_delete())?;
         let mut brings = marked(cache, |package| package.marked_install())?;
-        let mut freed: Vec<String> = garbage(cache)?.difference(before).cloned().collect();
+        let garbage = garbage(cache)?;
+        let freed = garbage.difference(before).filter(|name| freeable(name));
+        let mut freed: Vec<String> = freed.cloned().collect();
         freed.sort();
         for name in &freed {
             if let Some(package) = cache.get(name) {
@@ -125,7 +132,23 @@ impl Plan {
         Ok(())
     }
 
+    fn freed_by(wish: &Wish) -> Result<HashSet<String>, String> {
+        if wish.remove.is_empty() {
+            return Ok(HashSet::new());
+        }
+        let alone = Plan::make(&Wish {
+            remove: wish.remove.clone(),
+            ..Wish::default()
+        })?;
+        Ok(alone.freed.into_iter().collect())
+    }
+
     pub fn make(wish: &Wish) -> Result<Plan, String> {
+        let freed = match wish.install.is_empty() {
+            true => None,
+            false => Some(Plan::freed_by(wish)?),
+        };
+        let freeable = |name: &String| freed.as_ref().is_none_or(|freed| freed.contains(name));
         let opened = open()?;
         let cache = &opened.cache;
         let mut plan = Plan::default();
@@ -149,7 +172,7 @@ impl Plan {
                 false => Ok(plan),
             };
         }
-        plan.settle(cache, &before)?;
+        plan.settle(cache, &before, &freeable)?;
         Ok(plan)
     }
 }
