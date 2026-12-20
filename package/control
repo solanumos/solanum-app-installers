@@ -1,0 +1,12 @@
+Package: solanum-app-installers
+Architecture: any
+Maintainer: Ahmadlolbit <ahmadyassin714@gmail.com>
+Depends: ${shlibs:Depends}, solanum-desktop, pkexec, ca-certificates, appstream, flatpak, extrepo-offline-data
+Section: admin
+Priority: optional
+Homepage: https://github.com/solanumos/solanum-app-installers
+Description: Every app, package and dev tool in one place
+ Solanum's picks, Debian's and Flathub's apps, every package, containers,
+ languages and databases, and web apps of your own: found, installed and
+ removed through one queue with one password, which says what a removal
+ takes along before it starts and stops only between two changes.
