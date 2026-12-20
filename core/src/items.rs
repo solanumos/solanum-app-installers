@@ -4,6 +4,7 @@ use solanum_common::words::t;
 use crate::appstream::Described;
 use crate::change::{Act, Change, Key};
 use crate::databases::Listed;
+use crate::engine::{Engine, Ports};
 use crate::job::Named;
 use crate::sizes::size;
 use crate::web::Site;
@@ -24,19 +25,18 @@ pub struct Item {
     pub stock: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "kebab-case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Press {
     AddFlathub,
     FetchFlathub,
     AddSite,
-    OnlyInstalled,
-    LargestFirst,
-    Engine,
-    Ports,
+    OnlyInstalled(bool),
+    LargestFirst(bool),
+    Engine(Engine),
+    Ports(Ports),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Button {
     pub press: Press,
     pub label: String,
@@ -44,8 +44,7 @@ pub struct Button {
     pub value: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(tag = "kind", rename_all = "lowercase")]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Entry {
     Heading { text: String },
     Note { text: String },

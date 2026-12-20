@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use solanum_common::words::t;
 
-use crate::engine::{self, Ports};
+use crate::engine::{self, Engine, Ports};
 use crate::items::{Button, Entry, Item, Press};
 use crate::kits::{EXTRAS, Kit, TOOLS};
 use crate::pages::Page;
@@ -43,23 +43,28 @@ fn switch(press: Press, on: bool, label: &str, detail: &str) -> Entry {
 
 fn containers() -> Vec<Entry> {
     let mut entries = Vec::new();
-    if let Some(using) = engine::in_use() {
-        let detail = "Docker or Podman, when both are installed";
+    let using = engine::in_use().filter(|using| using.other().there());
+    if let Some(using) = using {
         entries.push(button(
-            Press::Engine,
+            Press::Engine(using.other()),
             "The docker command uses",
-            detail,
+            "Docker and Podman are both installed, and the docker command runs one of them",
             using.title(),
         ));
     }
-    if engine::Engine::Docker.there() {
-        let value = match engine::ports() {
-            Ok(Ports::Localhost) => "Only this computer",
-            Ok(Ports::All) => "Every network",
-            Err(_) => "Unknown",
+    if Engine::Docker.there() {
+        let (to, value) = match engine::ports() {
+            Ok(Ports::Localhost) => (Ports::All, "This computer"),
+            Ok(Ports::All) => (Ports::Localhost, "Every network"),
+            Err(_) => (Ports::Localhost, "Unknown"),
         };
         let detail = "Who can reach a port a container publishes. ufw doesn't guard Docker's ports";
-        entries.push(button(Press::Ports, "Docker's ports reach", detail, value));
+        entries.push(button(
+            Press::Ports(to),
+            "Docker's ports reach",
+            detail,
+            value,
+        ));
     }
     entries
 }
@@ -156,7 +161,7 @@ impl Store {
             items.sort_by_key(|item| u64::MAX - item.size);
         }
         let mut entries = vec![switch(
-            Press::LargestFirst,
+            Press::LargestFirst(!view.largest_first),
             view.largest_first,
             "Largest first",
             "Sorts them by the space they take, or by name",
@@ -170,7 +175,7 @@ impl Store {
 
     fn packages(&self, view: &View) -> Vec<Entry> {
         let mut entries = vec![switch(
-            Press::OnlyInstalled,
+            Press::OnlyInstalled(!view.only_installed),
             view.only_installed,
             "Only installed packages",
             "Shows the packages you have, or every package there is",

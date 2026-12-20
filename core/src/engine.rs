@@ -45,6 +45,13 @@ impl Engine {
         }
     }
 
+    pub fn other(self) -> Engine {
+        match self {
+            Engine::Docker => Engine::Podman,
+            Engine::Podman => Engine::Docker,
+        }
+    }
+
     pub fn there(self) -> bool {
         let program = match self {
             Engine::Docker => DOCKER,
