@@ -1,5 +1,7 @@
 mod engine;
+mod flathub;
 mod person;
+mod sources;
 mod work;
 
 use std::process::ExitCode;
@@ -24,6 +26,14 @@ fn main() -> ExitCode {
             &t("Choose who can reach the ports containers publish", &[]),
             &t(
                 "Choosing who can reach containers' ports needs an administrator",
+                &[],
+            ),
+        )
+        .verb("sources", "flathub", sources::add)
+        .describe(
+            &t("Add a place software comes from", &[]),
+            &t(
+                "Adding a place software comes from needs an administrator",
                 &[],
             ),
         )
