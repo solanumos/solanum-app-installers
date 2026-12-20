@@ -318,7 +318,8 @@ impl Worker {
             match app.filter(|app| matches!(app.source, Source::Web(_))) {
                 Some(app) => {
                     let (app, act) = (app.clone(), named.change.act);
-                    self.apart(move |_| {
+                    self.apart(move |tell| {
+                        tell(Told::Busy(act.doing(&app.name)));
                         let said = site(&app, act);
                         Told::Said(said.unwrap_or_else(|| Ok(String::new())))
                     });
