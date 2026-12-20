@@ -13,6 +13,7 @@ pub struct Item {
     pub from: String,
     pub group: String,
     pub installed: bool,
+    pub half: bool,
     pub needed: bool,
     pub size: u64,
     pub newer: String,
@@ -64,12 +65,16 @@ pub struct Details {
 }
 
 impl Item {
+    pub fn acts(&self) -> &'static [Act] {
+        match (self.installed, self.half || !self.newer.is_empty()) {
+            (false, _) => &[Act::Install],
+            (true, true) => &[Act::Install, Act::Remove],
+            (true, false) => &[Act::Remove],
+        }
+    }
+
     pub fn change(&self) -> Change {
-        let act = match self.installed {
-            true => Act::Remove,
-            false => Act::Install,
-        };
-        Change::new(act, self.key.clone())
+        Change::new(self.acts()[0], self.key.clone())
     }
 
     pub(crate) fn pictured(mut self, described: Option<&Described>) -> Item {

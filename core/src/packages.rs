@@ -7,6 +7,7 @@ use rust_apt::util::Exception;
 use solanum_common::words::t;
 
 const HELD: u8 = 2;
+const WHOLE: [u8; 3] = [6, 7, 8];
 
 static READING: Mutex<()> = Mutex::new(());
 
@@ -17,6 +18,7 @@ pub struct Package {
     pub origin: String,
     pub version: String,
     pub installed: bool,
+    pub half: bool,
     pub held: bool,
     pub needed: bool,
     pub size: u64,
@@ -117,6 +119,7 @@ impl Opened {
                 origin: origin(&version),
                 version: version.version().to_string(),
                 installed: package.is_installed(),
+                half: package.is_installed() && !WHOLE.contains(&package.current_state()),
                 held: package.is_installed() && package.selected_state() == HELD,
                 needed: needed.contains(package.name()),
                 size: version.installed_size(),

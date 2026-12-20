@@ -139,6 +139,7 @@ impl Store {
             from,
             group: app.group_label(),
             installed: self.has(app),
+            half: app.packages.iter().any(|name| self.half(name)),
             needed: app.packages.iter().any(|name| self.needed(name)),
             size,
             newer: self.newer(app),
@@ -152,6 +153,10 @@ impl Store {
         self.packages
             .get(name)
             .is_some_and(|package| package.needed)
+    }
+
+    fn half(&self, name: &str) -> bool {
+        self.packages.get(name).is_some_and(|package| package.half)
     }
 
     pub fn kit_item(&self, kit: &Kit) -> Item {
@@ -171,6 +176,7 @@ impl Store {
                 t(kit.group, &[])
             },
             installed: kit.there(&installed),
+            half: names.iter().any(|name| self.half(name)),
             needed: names.iter().any(|name| self.needed(name)),
             size: self.weight(&names),
             newer: String::new(),
@@ -187,6 +193,7 @@ impl Store {
             from: from(package),
             group: String::new(),
             installed: package.installed,
+            half: package.half,
             needed: package.needed,
             size: if package.installed { package.size } else { 0 },
             newer: String::new(),
@@ -206,6 +213,7 @@ impl Store {
             from: t("Debian", &[]),
             group: described.group_label(),
             installed: installed.is_some(),
+            half: installed.is_some_and(|package| package.half),
             needed: package.is_some_and(|package| package.needed),
             size: installed.map_or(0, |package| package.size),
             newer: String::new(),
@@ -232,6 +240,7 @@ impl Store {
             },
             group: described.map_or_else(|| t("Other", &[]), Described::group_label),
             installed: mine.is_some(),
+            half: false,
             needed: false,
             size: mine.map_or(0, |mine| mine.size),
             newer: String::new(),
