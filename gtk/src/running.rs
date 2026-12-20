@@ -26,29 +26,6 @@ fn bar(label: &str) -> gtk::ProgressBar {
     bar
 }
 
-fn step(job: &Job) -> String {
-    let steps = match job.current() {
-        Some(piece) => &piece.steps,
-        None => &job.before,
-    };
-    let doing = steps
-        .iter()
-        .rev()
-        .find(|step| step.status == Status::Running);
-    match doing {
-        _ if !job.saying.is_empty() => job.saying.clone(),
-        Some(step) => step.text.clone(),
-        None if job.started => t("Starting", &[]),
-        None => t("Waiting for an administrator's password", &[]),
-    }
-}
-
-fn last(job: &Job) -> String {
-    let skipped = job.log.len().saturating_sub(SHOWN);
-    let lines: Vec<&str> = job.log.iter().skip(skipped).map(String::as_str).collect();
-    lines.join("\n")
-}
-
 impl Running {
     pub fn new() -> Running {
         let mark = Mark::new(Status::Running);
@@ -95,8 +72,7 @@ impl Running {
         let whole = job.total.max(1);
         self.queue
             .set_fraction(job.done.min(whole) as f64 / whole as f64);
-        let place = t("%d of %d", &[&(job.at.unwrap_or(0) + 1), &count]);
-        self.queue.set_text(Some(&place));
+        self.queue.set_text(Some(&job.turn()));
         let percent = job.percent();
         self.change.set_fraction(percent as f64 / 100.0);
         self.change.set_text(Some(&format!("{percent} %")));
@@ -122,8 +98,12 @@ impl Running {
         self.stop.set_sensitive(!waits);
         self.stop.set_visible(!job.over());
         self.bars(job);
-        let saying = if job.over() { String::new() } else { step(job) };
+        let saying = if job.over() {
+            String::new()
+        } else {
+            job.doing()
+        };
         say(&self.saying, &saying);
-        say(&self.output, &last(job));
+        say(&self.output, &job.last(SHOWN).join("\n"));
     }
 }

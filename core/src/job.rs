@@ -145,6 +145,31 @@ impl Job {
         }
     }
 
+    pub fn turn(&self) -> String {
+        let at = self.at.unwrap_or(0) + 1;
+        t("%d of %d", &[&at, &self.pieces.len()])
+    }
+
+    pub fn doing(&self) -> String {
+        let steps = match self.current() {
+            Some(piece) => &piece.steps,
+            None => &self.before,
+        };
+        let mut steps = steps.iter().rev();
+        let step = steps.find(|step| step.status == Status::Running);
+        match step {
+            _ if !self.saying.is_empty() => self.saying.clone(),
+            Some(step) => step.text.clone(),
+            None if self.started => t("Starting", &[]),
+            None => t("Waiting for an administrator's password", &[]),
+        }
+    }
+
+    pub fn last(&self, count: usize) -> Vec<&str> {
+        let skipped = self.log.len().saturating_sub(count);
+        self.log.iter().skip(skipped).map(String::as_str).collect()
+    }
+
     fn said(&self, status: Status) -> String {
         let mut steps = self.before.iter().rev();
         let found = steps.find(|step| step.status == status);

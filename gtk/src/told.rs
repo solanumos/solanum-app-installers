@@ -74,10 +74,7 @@ impl Window {
         self.running.show(job.as_ref());
         let word = match &job {
             Some(job) if job.over() => String::new(),
-            Some(job) if job.pieces.len() > 1 => {
-                let at = job.at.unwrap_or(0) + 1;
-                t("%d of %d", &[&at, &job.pieces.len()])
-            }
+            Some(job) if job.pieces.len() > 1 => job.turn(),
             Some(_) => t("Working", &[]),
             None => String::new(),
         };
@@ -106,11 +103,7 @@ impl Window {
             .as_ref()
             .filter(|job| job.pieces.is_empty() && !job.over());
         if let Some(job) = job.filter(|_| self.page.get() != Page::Running) {
-            let steps = job.before.iter().rev();
-            let mut steps = steps.filter(|step| step.status == Status::Running);
-            let waits = t("Waiting for an administrator's password", &[]);
-            let doing = steps.next().map_or(waits, |step| step.text.clone());
-            self.notice.say(Status::Running, &doing);
+            self.notice.say(Status::Running, &job.doing());
         }
     }
 
