@@ -1,5 +1,7 @@
 use std::rc::Rc;
 
+use software_core::change::Key;
+use software_core::items::{Details, Entry};
 use software_core::model::Told;
 
 use crate::window::Window;
@@ -18,6 +20,7 @@ impl Window {
                     self.fill(entries);
                 }
             }
+            Told::Details(key, details) => self.detailed(&key, &details.unwrap_or_default()),
             Told::Past(past) => {
                 self.past.replace(past);
                 self.load();
@@ -35,5 +38,12 @@ impl Window {
             }
         });
         self.load();
+    }
+
+    fn detailed(self: &Rc<Self>, key: &Key, details: &Details) {
+        if let Some(Entry::Item(item)) = self.list.current().filter(|entry| entry.of(key)) {
+            self.pane.fill(&item, details);
+            self.hint();
+        }
     }
 }

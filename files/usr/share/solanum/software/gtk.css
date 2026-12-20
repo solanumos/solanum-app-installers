@@ -46,3 +46,11 @@ listview.rows > row:focus-within box.line.critical {
   outline: 2px solid var(--bg);
   outline-offset: -4px;
 }
+
+box.pane {
+  padding: 8px 32px 24px 8px;
+}
+
+box.pane label.title {
+  font-size: 22px;
+}

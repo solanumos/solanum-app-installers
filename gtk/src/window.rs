@@ -16,14 +16,17 @@ use solanum_common::words::t;
 use crate::frame::{Frame, Moved};
 use crate::icons::Icons;
 use crate::list::{List, Pressed};
+use crate::pane::Pane;
 
 const WIDE: i32 = 1180;
 const HIGH: i32 = 720;
+const ROOMY: i32 = 860;
 
 pub struct Window {
     pub window: gtk::ApplicationWindow,
     pub frame: Rc<Frame>,
     pub list: Rc<List>,
+    pub pane: Pane,
     pub icons: Icons,
     pub model: Model,
     pub page: Cell<Page>,
@@ -33,6 +36,7 @@ pub struct Window {
     shown: RefCell<(Option<Page>, String)>,
     pub past: RefCell<Vec<Past>>,
     entering: Cell<bool>,
+    middle: gtk::Box,
 }
 
 impl Window {
@@ -55,6 +59,7 @@ impl Window {
             window,
             frame: Frame::new(),
             list: List::new(icons.clone()),
+            pane: Pane::new(icons.clone()),
             icons,
             model,
             page: Cell::new(Page::Apps),
@@ -64,6 +69,7 @@ impl Window {
             shown: RefCell::default(),
             past: RefCell::default(),
             entering: Cell::new(true),
+            middle: gtk::Box::new(gtk::Orientation::Horizontal, 0),
         });
         window.lay_out();
         window.listen();
@@ -74,8 +80,10 @@ impl Window {
     }
 
     fn lay_out(&self) {
+        self.middle.append(&self.list.root);
+        self.middle.append(&self.pane.root);
         let body = &self.frame.body;
-        body.append(&self.list.root);
+        body.append(&self.middle);
         self.window.set_child(Some(&self.frame.root));
         self.frame.select(Some(Page::Apps));
     }
@@ -102,6 +110,21 @@ impl Window {
                 window.hint();
             }
         });
+        let window = Rc::downgrade(self);
+        self.window.connect_realize(move |own| {
+            let window = window.clone();
+            let Some(surface) = own.surface() else {
+                return;
+            };
+            surface.connect_layout(move |_, wide, _| {
+                let window = window.clone();
+                glib::idle_add_local_once(move || {
+                    if let Some(window) = window.upgrade() {
+                        window.pane.root.set_visible(wide >= ROOMY);
+                    }
+                });
+            });
+        });
         let keys = gtk::EventControllerKey::new();
         let window = Rc::downgrade(self);
         keys.connect_key_pressed(move |_, key, _, _| {
@@ -121,9 +144,10 @@ impl Window {
         self.window.add_controller(keys);
     }
 
-    fn zones(&self) -> [gtk::Widget; 2] {
+    fn zones(&self) -> [gtk::Widget; 3] {
         [
             self.list.root.clone().upcast(),
+            self.pane.root.clone().upcast(),
             self.frame.side.clone().upcast(),
         ]
     }
@@ -310,7 +334,7 @@ impl Window {
 
     pub fn pressed(self: &Rc<Self>, pressed: Pressed) {
         match pressed {
-            Pressed::Moved => self.hint(),
+            Pressed::Moved => self.looked(),
         }
     }
 }
