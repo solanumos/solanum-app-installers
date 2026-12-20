@@ -99,24 +99,22 @@ impl Plan {
     }
 
     fn settle(&mut self, cache: &Cache, before: &HashSet<String>) -> Result<(), String> {
-        let asked: HashSet<&String> = self.removes.iter().chain(&self.installs).collect();
-        let others = |names: Vec<String>| -> Vec<String> {
-            names
-                .into_iter()
-                .filter(|name| !asked.contains(name))
-                .collect()
-        };
-        let with = others(marked(cache, |package| package.marked_delete())?);
-        let brings = others(marked(cache, |package| package.marked_install())?);
+        let mut with = marked(cache, |package| package.marked_delete())?;
+        let mut brings = marked(cache, |package| package.marked_install())?;
         let mut freed: Vec<String> = garbage(cache)?.difference(before).cloned().collect();
         freed.sort();
-        self.stays
-            .retain(|name| !freed.contains(name) && !with.contains(name));
         for name in &freed {
             if let Some(package) = cache.get(name) {
                 package.mark_delete(false);
             }
         }
+        let own = std::mem::take(&mut self.stays).into_iter();
+        let (gone, stays) = own.partition(|name| freed.contains(name) || with.contains(name));
+        self.removes.extend::<Vec<String>>(gone);
+        self.stays = stays;
+        with.retain(|name| !self.removes.contains(name) && !self.installs.contains(name));
+        brings.retain(|name| !self.installs.contains(name));
+        freed.retain(|name| !self.removes.contains(name));
         (self.with, self.brings, self.freed) = (with, brings, freed);
         self.kept = marked(cache, |package| package.marked_delete() && kept(package))?;
         self.download = cache.depcache().download_size();
