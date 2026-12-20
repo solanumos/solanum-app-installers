@@ -18,7 +18,6 @@ use crate::person::Person;
 
 pub type Done = Result<(), Box<dyn Error>>;
 
-pub const STOPPED: i32 = 130;
 const WHOLE: u64 = 100;
 const WENT_BACK: &str = "/run/solanum/restore-point";
 const WAITING: Duration = Duration::from_secs(10 * 60);
@@ -41,7 +40,7 @@ pub fn say(kind: Kind, text: &str) {
 pub fn ending(code: i32) -> Ending {
     Ending {
         code: Some(code),
-        stopped: code == STOPPED,
+        stopped: code == stop::CODE,
         ..Ending::default()
     }
 }
@@ -52,7 +51,7 @@ pub fn attempt(act: impl FnOnce() -> Result<(), Trouble>) -> Done {
         Ok(()) => Ok(()),
         Err(Trouble::Stopped) => {
             say(Kind::Skip, &t("Stopped, nothing changed", &[]));
-            Err(ending(STOPPED).into())
+            Err(ending(stop::CODE).into())
         }
         Err(trouble) => Err(trouble.into()),
     }

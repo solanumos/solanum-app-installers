@@ -2,6 +2,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use solanum_common::events;
 
+pub const CODE: i32 = 130;
+
 static ASKED: AtomicBool = AtomicBool::new(false);
 
 extern "C" fn asked(_: libc::c_int) {

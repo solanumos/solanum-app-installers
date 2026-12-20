@@ -3,6 +3,7 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 use serde::{Serialize, Serializer};
+use solanum_common::words::t;
 
 pub const MOST: usize = 100;
 const ID: &str = "[a-z0-9][a-z0-9-]{0,39}";
@@ -98,6 +99,13 @@ impl Act {
         match self {
             Act::Install => "install",
             Act::Remove => "remove",
+        }
+    }
+
+    pub fn label(self, name: &str) -> String {
+        match self {
+            Act::Install => t("Install %s", &[&name]),
+            Act::Remove => t("Remove %s", &[&name]),
         }
     }
 

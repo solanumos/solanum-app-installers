@@ -15,7 +15,7 @@ use solanum_common::words::t;
 
 use crate::packages::{self, Versions};
 use crate::person::Person;
-use crate::work::{Done, STOPPED, Work, agreed, apt_free, ending, hold, say};
+use crate::work::{Done, Work, agreed, apt_free, ending, hold, say};
 use crate::{apply, sources, vendors};
 
 const PASS: &str = "PASS";
@@ -176,7 +176,7 @@ fn left(rest: &[Asked], code: i32) -> Done {
 fn each(work: &Work, all: &[Asked]) -> Done {
     for (at, asked) in all.iter().enumerate() {
         if stop::stopped() {
-            return left(&all[at..], STOPPED);
+            return left(&all[at..], stop::CODE);
         }
         work.change(at);
         rule(asked);
@@ -189,7 +189,7 @@ fn each(work: &Work, all: &[Asked]) -> Done {
                 work.progress(&asked.parts.name, 100);
                 result(asked, PASS);
             }
-            Err(Trouble::Stopped) if !work.begun() => return left(&all[at..], STOPPED),
+            Err(Trouble::Stopped) if !work.begun() => return left(&all[at..], stop::CODE),
             Err(trouble) => {
                 say(Kind::Fail, &trouble.to_string());
                 result(asked, FAIL);
@@ -216,7 +216,7 @@ pub fn run(call: &Call) -> Done {
         Ok(_) => each(&work, &all),
         Err(Trouble::Stopped) => {
             say(Kind::Skip, &t("Stopped, nothing changed", &[]));
-            left(&all, STOPPED)
+            left(&all, stop::CODE)
         }
         Err(Trouble::Failed(why)) => {
             say(Kind::Fail, why);

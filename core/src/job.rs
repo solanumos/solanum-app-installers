@@ -1,9 +1,12 @@
 use std::collections::VecDeque;
 
 use solanum_common::events::{Ending, Event, Kind};
+use solanum_common::privilege::{DISMISSED, NOT_ALLOWED};
 use solanum_common::status::Status;
+use solanum_common::words::t;
 
 use crate::change::Change;
+use crate::stop;
 
 const KEPT: usize = 2000;
 const WHOLE: u64 = 100;
@@ -40,6 +43,7 @@ pub struct Job {
     pub log: VecDeque<String>,
     pub question: Option<Event>,
     pub stopping: bool,
+    pub failed: bool,
     pub ending: Option<Ending>,
 }
 
@@ -58,6 +62,29 @@ fn outcome(word: Option<&String>) -> Status {
         Some("PASS") => Status::Pass,
         Some("FAIL") => Status::Fail,
         _ => Status::NotRun,
+    }
+}
+
+impl Named {
+    pub fn label(&self) -> String {
+        self.change.act.label(&self.name)
+    }
+}
+
+impl Piece {
+    pub fn label(&self) -> String {
+        self.change.act.label(&self.name)
+    }
+
+    pub fn why(&self) -> Option<&str> {
+        let mut steps = self.steps.iter().rev();
+        let failed = steps.find(|step| step.status == Status::Fail);
+        failed.map(|step| step.text.as_str())
+    }
+
+    pub fn again(&self) -> Option<String> {
+        let (act, key) = (self.change.act.word(), &self.change.key);
+        (self.status == Status::Fail).then(|| format!("solanum-software {act} {key}"))
     }
 }
 
@@ -92,6 +119,19 @@ impl Job {
 
     pub fn ok(&self) -> bool {
         self.ending.as_ref().is_some_and(Ending::ok)
+    }
+
+    pub fn problem(&self) -> Option<String> {
+        let ending = self.ending.as_ref().filter(|ending| !ending.ok())?;
+        if matches!(ending.code, Some(DISMISSED | NOT_ALLOWED)) {
+            let none = "No administrator allowed it, so nothing changed";
+            return Some(t(none, &[]));
+        }
+        if self.failed || ending.stopped || ending.code == Some(stop::CODE) {
+            return None;
+        }
+        let said = ending.errors.lines().last().map(str::to_string);
+        Some(said.unwrap_or_else(|| ending.to_string()))
     }
 
     pub fn left(&self) -> Vec<&Piece> {
@@ -148,7 +188,10 @@ impl Job {
             Kind::Done => self.step(Status::Pass, Status::Pass, ""),
             Kind::Ok => self.step(Status::Pass, Status::Pass, text),
             Kind::Warn => self.step(Status::Warn, Status::Warn, text),
-            Kind::Fail => self.step(Status::Fail, Status::Fail, text),
+            Kind::Fail => {
+                self.failed = true;
+                self.step(Status::Fail, Status::Fail, text);
+            }
             Kind::Skip => self.step(Status::NotRun, Status::NotRun, text),
             Kind::Progress => {
                 (self.done, self.total) = (event.done, event.total);
