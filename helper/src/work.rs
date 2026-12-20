@@ -1,4 +1,6 @@
 use std::error::Error;
+use std::fs;
+use std::path::Path;
 use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -15,6 +17,7 @@ pub type Done = Result<(), Box<dyn Error>>;
 
 pub const STOPPED: i32 = 130;
 const WHOLE: u64 = 100;
+const WENT_BACK: &str = "/run/solanum/restore-point";
 const WAITING: Duration = Duration::from_secs(10 * 60);
 const PAUSE: Duration = Duration::from_secs(2);
 
@@ -75,7 +78,20 @@ fn once_free<T>(
     }
 }
 
+fn went_back() -> bool {
+    let mounts = fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+    let old = |line: &str| {
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        matches!(fields.as_slice(), [_, _, _, root, "/", ..] if root.starts_with("/@-"))
+    };
+    Path::new(WENT_BACK).exists() || mounts.lines().any(old)
+}
+
 pub fn hold() -> Result<Held, Trouble> {
+    if went_back() {
+        let first = "You went back to a restore point, so nothing changed. Restart first";
+        return Err(Trouble::Failed(t(first, &[])));
+    }
     once_free(|| match lock::changing("solanum-software") {
         Ok(held) => Ok(Ok(held)),
         Err(Busy::Held(holder)) => Ok(Err(holder.to_string())),
