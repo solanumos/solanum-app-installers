@@ -30,7 +30,11 @@ pub fn read() -> Option<Now> {
 pub fn keep(job: &Job, waiting: &[Named]) -> io::Result<()> {
     let now = Now {
         pid: std::process::id(),
-        did: job.pieces.iter().map(Did::of).collect(),
+        did: job
+            .pieces
+            .iter()
+            .map(|piece| Did::of(piece, false))
+            .collect(),
         waiting: waiting.iter().map(Did::waits).collect(),
     };
     let path = file();

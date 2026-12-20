@@ -13,6 +13,9 @@ fn listed(did: &Did) {
     if !did.why.is_empty() {
         println!("        {}", did.why);
     }
+    for note in &did.notes {
+        println!("        {note}");
+    }
 }
 
 pub fn now(options: Options) -> Done {

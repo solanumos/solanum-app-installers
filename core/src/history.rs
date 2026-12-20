@@ -30,6 +30,8 @@ pub struct Did {
     pub name: String,
     pub outcome: Outcome,
     pub why: String,
+    #[serde(default)]
+    pub notes: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -60,10 +62,11 @@ impl Did {
             name: named.name.clone(),
             outcome: Outcome::Waiting,
             why: String::new(),
+            notes: Vec::new(),
         }
     }
 
-    pub(crate) fn of(piece: &Piece) -> Did {
+    pub(crate) fn of(piece: &Piece, over: bool) -> Did {
         Did {
             change: piece.change.to_string(),
             name: piece.name.clone(),
@@ -71,9 +74,11 @@ impl Did {
                 Status::Pass => Outcome::Done,
                 Status::Fail => Outcome::Failed,
                 Status::Running => Outcome::Running,
-                _ => Outcome::NotRun,
+                _ if over => Outcome::NotRun,
+                _ => Outcome::Waiting,
             },
             why: piece.why().unwrap_or_default().to_string(),
+            notes: piece.notes.clone(),
         }
     }
 
@@ -123,7 +128,11 @@ pub fn add(job: &Job) -> io::Result<()> {
         0,
         Past {
             when: now.map_or(0, |since| since.as_secs()),
-            did: job.pieces.iter().map(Did::of).collect(),
+            did: job
+                .pieces
+                .iter()
+                .map(|piece| Did::of(piece, true))
+                .collect(),
         },
     );
     all.truncate(MOST);
