@@ -91,6 +91,13 @@ impl Did {
         }
     }
 
+    pub fn went(&self) -> String {
+        let why = std::iter::once(self.why.as_str());
+        let lines = why.chain(self.notes.iter().map(String::as_str));
+        let lines: Vec<&str> = lines.filter(|line| !line.is_empty()).collect();
+        lines.join("\n")
+    }
+
     pub fn again(&self) -> Option<String> {
         let change = Change::parse(&self.change).filter(|_| self.outcome == Outcome::Failed);
         change.map(|change| change.command())

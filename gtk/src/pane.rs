@@ -3,13 +3,10 @@ use std::rc::Rc;
 
 use software_core::actions::Action;
 use software_core::change::Act;
-use software_core::history::Did;
 use software_core::items::{Details, Entry, Item};
-use software_core::sizes::{listed, size};
 use solanum_common::log;
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::gtk::{self, gio};
-use solanum_common::words::t;
 
 use crate::icons::{Icon, Icons};
 use crate::row::{caption, say};
@@ -44,39 +41,6 @@ fn wrapped(class: &str) -> gtk::Label {
     label.set_max_width_chars(1);
     label.set_hexpand(true);
     label
-}
-
-fn maker(details: &Details) -> String {
-    match details.verified {
-        Some(true) => t("Put on Flathub by its makers", &[]),
-        Some(false) => t("Put on Flathub by someone other than its makers", &[]),
-        None => String::new(),
-    }
-}
-
-fn holds(item: &Item, details: &Details) -> String {
-    let download = match details.download {
-        bytes if bytes > 0 && !item.installed => {
-            t("%s to download, plus what it needs", &[&size(bytes)])
-        }
-        _ => String::new(),
-    };
-    let packages = match details.packages.as_slice() {
-        [only] if *only == item.key.id => String::new(),
-        [] => String::new(),
-        names => t("Its packages: %s", &[&listed(names)]),
-    };
-    let parts = [packages, download];
-    let parts: Vec<String> = parts.into_iter().filter(|part| !part.is_empty()).collect();
-    parts.join(". ")
-}
-
-fn went(did: &Did) -> String {
-    let lines: Vec<&str> = std::iter::once(did.why.as_str())
-        .chain(did.notes.iter().map(String::as_str))
-        .filter(|line| !line.is_empty())
-        .collect();
-    lines.join("\n")
 }
 
 fn open(address: &str) {
@@ -194,7 +158,7 @@ impl Pane {
         self.home.set_visible(false);
         match entry {
             Some(Entry::Did(did)) => {
-                say(&self.detail, &went(did));
+                say(&self.detail, &did.went());
                 say(&self.command, &did.again().unwrap_or_default());
             }
             Some(Entry::Database(database)) => {
@@ -212,9 +176,9 @@ impl Pane {
 
     pub fn fill(&self, item: &Item, details: &Details) {
         say(&self.facts, &item.facts(details));
-        say(&self.maker, &maker(details));
+        say(&self.maker, &details.maker());
         say(&self.about, &details.about);
-        say(&self.holds, &holds(item, details));
+        say(&self.holds, &item.holds(details));
         self.address.set_text(&details.homepage);
         self.home.set_visible(!details.homepage.is_empty());
         self.shot.offer(&details.shots);

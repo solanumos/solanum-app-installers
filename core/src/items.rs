@@ -7,7 +7,7 @@ use crate::databases::Listed;
 use crate::engine::{Engine, Ports};
 use crate::history::Did;
 use crate::job::Named;
-use crate::sizes::size;
+use crate::sizes::{listed, size};
 use crate::web::Site;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -125,12 +125,39 @@ impl Item {
         parts.join(" · ")
     }
 
+    pub fn holds(&self, details: &Details) -> String {
+        let packages = match details.packages.as_slice() {
+            [only] if *only == self.key.id => String::new(),
+            [] => String::new(),
+            names => t("Its packages: %s", &[&listed(names)]),
+        };
+        let download = match details.download {
+            bytes if bytes > 0 && !self.installed => {
+                t("%s to download, plus what it needs", &[&size(bytes)])
+            }
+            _ => String::new(),
+        };
+        let parts = [packages, download];
+        let parts: Vec<String> = parts.into_iter().filter(|part| !part.is_empty()).collect();
+        parts.join(". ")
+    }
+
     pub(crate) fn pictured(mut self, described: Option<&Described>) -> Item {
         if let Some(described) = described {
             self.icon = described.icon.clone();
             self.stock = described.stock.clone();
         }
         self
+    }
+}
+
+impl Details {
+    pub fn maker(&self) -> String {
+        match self.verified {
+            Some(true) => t("Put on Flathub by its makers", &[]),
+            Some(false) => t("Put on Flathub by someone other than its makers", &[]),
+            None => String::new(),
+        }
     }
 }
 
