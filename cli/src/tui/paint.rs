@@ -95,6 +95,7 @@ impl Pages {
             Over::Question(dialog, _) | Over::Answer(dialog, _) | Over::Row(dialog, _) => {
                 (dialog.draw(width, room), dialog.hints())
             }
+            Over::Form(form) => (form.draw(width), form.hints()),
         };
         foot.extend(hinted(&hints, width));
         let top = height.saturating_sub(foot.len());

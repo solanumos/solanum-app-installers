@@ -10,6 +10,7 @@ use solanum_common::status::Status;
 
 use super::details::{Look, Text};
 use super::dialog::Dialog;
+use super::form::Form;
 use super::list::List;
 
 const SHOWN: Duration = Duration::from_secs(12);
@@ -27,6 +28,7 @@ pub enum Over {
     Question(Dialog, Then),
     Answer(Dialog, Vec<String>),
     Row(Dialog, Entry),
+    Form(Form),
 }
 
 pub struct Notice {
@@ -96,12 +98,13 @@ impl Pages {
                 self.over.retain(|over| !matches!(over, Over::Answer(..)));
             }
             Shows::Marks if self.zone == Zone::Marks => self.zone = Zone::Rows,
-            Shows::Marks | Shows::Job | Shows::Read | Shows::Shot(..) => {}
-            Shows::Form | Shows::Added | Shows::Copy(_) => {}
+            Shows::Marks | Shows::Job | Shows::Read | Shows::Shot(..) | Shows::Copy(_) => {}
             Shows::Notice(status, text) => self.say(status, text),
             Shows::Quiet => self.notice = None,
             Shows::Ask(question) => self.ask(question),
             Shows::Choose(event) => self.choose(event),
+            Shows::Form => self.over.push(Over::Form(Form::new())),
+            Shows::Added => self.close_form(),
             Shows::Details(key, details) => self.known = Some((key, details)),
             Shows::Hide => self.hidden = true,
             Shows::End => self.ended = true,
@@ -131,6 +134,7 @@ impl Pages {
     pub fn turn(&mut self, page: Page) {
         self.desk.turn(page, self.list.current().cloned());
         self.typed.clear();
+        self.close_form();
         self.load();
     }
 
@@ -143,6 +147,10 @@ impl Pages {
     pub fn step(&mut self, by: isize) {
         self.list.step(by);
         self.desk.look(self.list.current());
+    }
+
+    fn close_form(&mut self) {
+        self.over.retain(|over| !matches!(over, Over::Form(_)));
     }
 
     fn say(&mut self, status: Status, text: String) {

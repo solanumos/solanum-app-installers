@@ -3,6 +3,7 @@ use software_core::desk::Desk;
 use software_core::pages::Page;
 
 use super::dialog::Picked;
+use super::form::{Filled, Form};
 use super::pages::{Over, Pages, Zone};
 
 const FAR: isize = 10;
@@ -11,11 +12,11 @@ pub fn control(key: &KeyEvent, letter: char) -> bool {
     key.code == KeyCode::Char(letter) && key.modifiers.contains(KeyModifiers::CONTROL)
 }
 
-fn rubs(key: &KeyEvent) -> bool {
+pub fn rubs(key: &KeyEvent) -> bool {
     key.code == KeyCode::Backspace || control(key, 'h')
 }
 
-fn typed(key: &KeyEvent) -> Option<char> {
+pub fn typed(key: &KeyEvent) -> Option<char> {
     let held = KeyModifiers::CONTROL | KeyModifiers::ALT;
     match key.code {
         KeyCode::Char(letter) if !letter.is_control() && !key.modifiers.intersects(held) => {
@@ -157,6 +158,7 @@ impl Pages {
 
     fn press_over(&mut self, over: Over, key: &KeyEvent) {
         match over {
+            Over::Form(form) => self.press_form(form, key),
             Over::Question(mut dialog, then) => match dialog.press(key) {
                 Picked::Nothing => self.over.push(Over::Question(dialog, then)),
                 Picked::Back => {}
@@ -177,5 +179,14 @@ impl Pages {
                 Picked::Item(at) => self.act(|desk, _| desk.press(Some(&entry), at)),
             },
         }
+    }
+
+    fn press_form(&mut self, mut form: Form, key: &KeyEvent) {
+        match form.press(key) {
+            Filled::Back => return self.desk.leave_form(),
+            Filled::Add(name, address, icon) => self.desk.add_site(name, address, icon),
+            Filled::Nothing => {}
+        }
+        self.over.push(Over::Form(form));
     }
 }
