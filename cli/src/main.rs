@@ -1,5 +1,6 @@
 mod changes;
 mod lists;
+mod queue;
 mod run;
 mod terminal;
 mod yours;
@@ -15,7 +16,8 @@ const USAGE: &str = "usage: solanum-software list [PAGE] [--installed] [--json]
        solanum-software show THING [--json]
        solanum-software install THING... [--yes] [--events]
        solanum-software remove THING... [--yes] [--events]
-       solanum-software queue [install:THING | remove:THING]... [--yes] [--events]
+       solanum-software queue [install:THING | remove:THING]... [--yes] [--events] [--json]
+       solanum-software history [--json]
 
 A PAGE is apps, installed, debian, flathub, packages, tools, extras or web. A THING
 is one of Solanum's picks (gimp), a dev tool or an extra (docker, gaming), a Debian
@@ -81,7 +83,9 @@ fn act(words: &[&str], options: Options) -> Option<Done> {
         [act @ ("install" | "remove"), things @ ..] if !things.is_empty() => {
             changes::ask(act, things, options)
         }
-        ["queue", changes @ ..] if !changes.is_empty() => changes::queue(changes, options),
+        ["queue"] => queue::now(options),
+        ["queue", changes @ ..] => changes::queue(changes, options),
+        ["history"] => queue::history(options),
         _ => return None,
     })
 }
