@@ -307,11 +307,12 @@ impl Store {
             (None, Kind::Package) => self.debian_app(&key.id),
             _ => None,
         };
-        let first = packages.first().and_then(|name| self.packages.get(name));
+        let found = || packages.iter().filter_map(|name| self.packages.get(name));
+        let kit = matches!(key.kind, Kind::Tool | Kind::Extra);
+        let first = found().next().filter(|_| !kit);
         let mut details = Details {
             version: first.map_or(String::new(), |package| package.version.clone()),
-            download: first.map_or(0, |package| package.download),
-            packages,
+            download: found().map(|package| package.download).sum(),
             ..Details::default()
         };
         if let Some(described) = described {
@@ -322,6 +323,7 @@ impl Store {
             details.shots = described.shots.clone();
             details.verified = hub.then_some(described.verified);
         }
+        details.packages = packages;
         Some(details)
     }
 }
