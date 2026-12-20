@@ -42,6 +42,7 @@ pub struct Job {
     pub saying: String,
     pub log: VecDeque<String>,
     pub question: Option<Event>,
+    pub started: bool,
     pub stopping: bool,
     pub failed: bool,
     pub ending: Option<Ending>,
@@ -177,6 +178,10 @@ impl Job {
 
     pub fn heard(&mut self, event: &Event) {
         let text = event.text.as_str();
+        let first = !std::mem::replace(&mut self.started, true);
+        if first && event.kind == Kind::Busy {
+            return;
+        }
         match event.kind {
             Kind::Rule => {
                 if let Some(at) = self.place(event.items.last()) {
