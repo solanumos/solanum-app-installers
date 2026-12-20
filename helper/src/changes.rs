@@ -143,7 +143,7 @@ fn ready(work: &Work, all: &[Asked]) -> Result<Held, Trouble> {
         .collect();
     names.sort();
     names.dedup();
-    sources::ready(work, &names)?;
+    work.ahead(|| sources::ready(work, &names))?;
     known(all, &has)?;
     if !whole {
         told(work, all, &mut said)?;

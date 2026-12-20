@@ -186,6 +186,13 @@ impl Work {
         done
     }
 
+    pub fn ahead<T>(&self, act: impl FnOnce() -> T) -> T {
+        let whole = self.share.replace((0, 0));
+        let done = act();
+        self.share.set(whole);
+        done
+    }
+
     pub fn progress(&self, text: &str, percent: u64) {
         let (from, to) = self.share.get();
         let done = self.at.get() * WHOLE + from + (to - from) * percent.min(WHOLE) / WHOLE;
