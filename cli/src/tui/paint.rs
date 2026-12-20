@@ -7,7 +7,7 @@ use software_core::pages::Page;
 use solanum_common::words::t;
 
 use super::pages::{Pages, Zone};
-use super::text::{bold, cut, dim, flip, pad, wide, wrap};
+use super::text::{bold, cut, dim, flip, pad, tail, wide, wrap};
 
 const SIDE: usize = 18;
 const SIDE_MOST: usize = 28;
@@ -73,7 +73,7 @@ impl Pages {
             };
             let room = width.saturating_sub(3 + wide(&word) + usize::from(!word.is_empty()));
             let label = cut(&page.label(), room);
-            let current = self.desk.page == page;
+            let current = self.desk.page == page && (held || !self.desk.searching());
             lines.push(match (current, held) {
                 (true, true) => {
                     let label = pad(&format!(" {label}"), width.saturating_sub(1));
@@ -94,7 +94,14 @@ impl Pages {
 
     fn title(&self, title: &str, place: String, width: usize) -> Line<'static> {
         let room = width.saturating_sub(wide(&place) + 2);
-        let title = cut(title, room);
+        let title = match self.zone {
+            Zone::Search => {
+                let search = t("Search:", &[]);
+                let typed = tail(&self.typed, room.saturating_sub(wide(&search) + 2));
+                format!("{search} {typed}_")
+            }
+            _ => cut(title, room),
+        };
         let blank = width.saturating_sub(wide(&title) + wide(&place));
         Line::from(vec![bold(title), Span::raw(" ".repeat(blank)), dim(place)])
     }
@@ -113,12 +120,22 @@ impl Pages {
     }
 
     fn hints(&self) -> Vec<Hint> {
+        let searching = self.desk.searching();
         let mut hints = match self.zone {
             Zone::Rows => vec![("Up Down", t("move", &[]))],
+            Zone::Search => vec![("Down", t("results", &[]))],
             Zone::Pages => vec![("Up Down", t("pages", &[])), ("Enter", t("open", &[]))],
         };
+        if self.zone == Zone::Rows {
+            hints.push(("", t("type to search", &[])));
+        }
         hints.push(("Tab", t("next", &[])));
-        hints.push(("Esc", t("close", &[])));
+        let leaves = match self.zone {
+            _ if searching => "clear",
+            Zone::Search => "go back",
+            _ => "close",
+        };
+        hints.push(("Esc", t(leaves, &[])));
         hints
     }
 

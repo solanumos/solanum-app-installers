@@ -9,6 +9,20 @@ fn control(key: &KeyEvent, letter: char) -> bool {
     key.code == KeyCode::Char(letter) && key.modifiers.contains(KeyModifiers::CONTROL)
 }
 
+fn rubs(key: &KeyEvent) -> bool {
+    key.code == KeyCode::Backspace || control(key, 'h')
+}
+
+fn typed(key: &KeyEvent) -> Option<char> {
+    let held = KeyModifiers::CONTROL | KeyModifiers::ALT;
+    match key.code {
+        KeyCode::Char(letter) if !letter.is_control() && !key.modifiers.intersects(held) => {
+            Some(letter)
+        }
+        _ => None,
+    }
+}
+
 fn tab(key: &KeyEvent) -> Option<isize> {
     match key.code {
         KeyCode::Tab if key.modifiers.contains(KeyModifiers::ALT) => Some(-1),
@@ -28,6 +42,7 @@ impl Pages {
         }
         match self.zone {
             Zone::Rows => self.press_rows(&key),
+            Zone::Search => self.press_search(&key),
             Zone::Pages => self.press_pages(&key),
         }
     }
@@ -53,8 +68,43 @@ impl Pages {
     }
 
     fn press_any(&mut self, key: &KeyEvent) {
-        if key.code == KeyCode::Esc {
-            self.act(|desk, _| desk.close());
+        match key.code {
+            KeyCode::Esc if self.desk.searching() => {
+                self.zone = Zone::Rows;
+                self.find(String::new());
+            }
+            KeyCode::Esc => self.act(|desk, _| desk.close()),
+            KeyCode::Char('/') => self.zone = Zone::Search,
+            KeyCode::Backspace if self.desk.searching() => {
+                self.zone = Zone::Search;
+                self.press_search(key);
+            }
+            _ => {
+                if let Some(letter) = typed(key).filter(|letter| *letter != ' ') {
+                    self.zone = Zone::Search;
+                    let found = format!("{}{letter}", self.typed);
+                    self.find(found);
+                }
+            }
+        }
+    }
+
+    fn press_search(&mut self, key: &KeyEvent) {
+        let mut text = self.typed.clone();
+        match key.code {
+            KeyCode::Esc => {
+                self.zone = Zone::Rows;
+                text.clear();
+            }
+            KeyCode::Enter | KeyCode::Down => self.zone = Zone::Rows,
+            _ if control(key, 'u') => text.clear(),
+            _ if rubs(key) => {
+                text.pop();
+            }
+            _ => text.extend(typed(key)),
+        }
+        if text != self.typed {
+            self.find(text);
         }
     }
 
@@ -70,7 +120,7 @@ impl Pages {
             KeyCode::Enter | KeyCode::Right | KeyCode::Char(' ') => now,
             _ => return self.press_any(key),
         };
-        if next != now {
+        if next != now || self.desk.searching() {
             self.turn(Page::ALL[next]);
         }
         if matches!(

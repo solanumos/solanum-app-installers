@@ -8,6 +8,7 @@ use super::list::List;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Zone {
     Rows,
+    Search,
     Pages,
 }
 
@@ -15,6 +16,7 @@ pub struct Pages {
     pub desk: Desk,
     pub list: List,
     pub zone: Zone,
+    pub typed: String,
     pub ended: bool,
 }
 
@@ -24,6 +26,7 @@ impl Pages {
             desk,
             list: List::default(),
             zone: Zone::Rows,
+            typed: String::new(),
             ended: false,
         };
         pages.load();
@@ -69,6 +72,13 @@ impl Pages {
 
     pub fn turn(&mut self, page: Page) {
         self.desk.turn(page, self.list.current().cloned());
+        self.typed.clear();
+        self.load();
+    }
+
+    pub fn find(&mut self, text: String) {
+        self.desk.query = text.trim().to_lowercase();
+        self.typed = text;
         self.load();
     }
 }

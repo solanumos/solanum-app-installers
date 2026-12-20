@@ -47,6 +47,16 @@ pub fn cut(text: &str, room: usize) -> String {
     format!("{}{end}", kept.trim_end())
 }
 
+pub fn tail(text: &str, room: usize) -> String {
+    let mut kept = text;
+    while wide(kept) > room {
+        let mut letters = kept.chars();
+        letters.next();
+        kept = letters.as_str();
+    }
+    kept.to_string()
+}
+
 pub fn pad(text: &str, room: usize) -> String {
     let text = cut(text, room);
     let blank = room.saturating_sub(wide(&text));
