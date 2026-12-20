@@ -5,6 +5,7 @@ use crate::appstream::Described;
 use crate::change::{Act, Change, Key};
 use crate::databases::Listed;
 use crate::engine::{Engine, Ports};
+use crate::history::Did;
 use crate::job::Named;
 use crate::sizes::size;
 use crate::web::Site;
@@ -52,6 +53,7 @@ pub enum Entry {
     Button(Button),
     Site(Site),
     Database(Listed),
+    Did(Did),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]

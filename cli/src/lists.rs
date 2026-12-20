@@ -62,6 +62,7 @@ fn plain(entries: &[Entry]) {
             Entry::Button(_) => {}
             Entry::Site(site) => println!("{}  {}", site.name, site.address),
             Entry::Database(database) => println!("{}", yours::line(database)),
+            Entry::Did(_) => {}
         }
     }
 }

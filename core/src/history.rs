@@ -7,8 +7,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use solanum_common::paths;
 use solanum_common::status::Status;
+use solanum_common::words::t;
 
 use crate::change::Change;
+use crate::items::Entry;
 use crate::job::{Job, Named, Piece};
 
 const MOST: usize = 50;
@@ -111,6 +113,29 @@ impl Past {
                 .into_owned(),
         }
     }
+}
+
+pub fn entries(job: Option<&Job>, waiting: &[Named], past: &[Past]) -> Vec<Entry> {
+    let mut entries = Vec::new();
+    let mut part = |heading: &str, did: Vec<Did>| {
+        if !did.is_empty() {
+            entries.push(Entry::heading(heading));
+            entries.extend(did.into_iter().map(Entry::Did));
+        }
+    };
+    if let Some(job) = job.filter(|job| !job.over()) {
+        let now = job.pieces.iter().map(|piece| Did::of(piece, false));
+        part(&t("Now", &[]), now.collect());
+    }
+    part(&t("Next", &[]), waiting.iter().map(Did::waits).collect());
+    for past in past {
+        part(&past.stamp(), past.did.clone());
+    }
+    if entries.is_empty() {
+        let none = "Nothing has run yet. The changes you run show here, one after another";
+        entries.push(Entry::note(&t(none, &[])));
+    }
+    entries
 }
 
 pub fn read() -> Vec<Past> {
