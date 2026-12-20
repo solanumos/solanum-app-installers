@@ -144,7 +144,7 @@ fn finish(mut pages: Pages, heard: &Receiver<Told>, speaks: bool) {
         pages.act(|desk, _| desk.agreed(Then::Leave));
     }
     let speaks = speaks && !pages.ended;
-    if let Some(job) = pages.desk.job.as_ref().filter(|_| speaks) {
+    if let Some(job) = pages.desk.job.as_ref().filter(|job| speaks && !job.over()) {
         Shown::new().line(Status::Running, &job.title());
     }
     while !pages.ended {
