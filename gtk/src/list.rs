@@ -9,6 +9,7 @@ use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::gtk::{self, gdk, glib};
 use solanum_common::words::t;
 
+use crate::icons::Icons;
 use crate::lines::Lines;
 use crate::row::Row;
 
@@ -31,6 +32,7 @@ pub struct List {
     headings: RefCell<HashMap<usize, String>>,
     rows: RefCell<HashMap<gtk::ListItem, Rc<Row>>>,
     mixed: Cell<bool>,
+    icons: Icons,
     quiet: Cell<bool>,
     heard: RefCell<Option<Heard>>,
 }
@@ -71,7 +73,7 @@ fn described(heading: &str, entry: &Entry) -> String {
 }
 
 impl List {
-    pub fn new() -> Rc<List> {
+    pub fn new(icons: Icons) -> Rc<List> {
         let lines = Lines::default();
         let picks = gtk::SingleSelection::new(Some(lines.clone()));
         picks.set_autoselect(false);
@@ -94,6 +96,7 @@ impl List {
             headings: RefCell::default(),
             rows: RefCell::default(),
             mixed: Cell::new(false),
+            icons,
             quiet: Cell::new(false),
             heard: RefCell::default(),
         });
@@ -145,7 +148,7 @@ impl List {
         let face = entry.face(None);
         row.head(heading);
         let pick = matches!(entry, Entry::Item(found) if found.key.kind == Kind::App);
-        row.show(entry, &face, pick || self.mixed.get());
+        row.show(entry, &face, pick || self.mixed.get(), &self.icons);
         let chosen = entry.chosen();
         item.set_selectable(chosen);
         item.set_activatable(chosen);

@@ -14,6 +14,7 @@ use solanum_common::look::gtk::{self, gdk, glib};
 use solanum_common::words::t;
 
 use crate::frame::{Frame, Moved};
+use crate::icons::Icons;
 use crate::list::{List, Pressed};
 
 const WIDE: i32 = 1180;
@@ -23,6 +24,7 @@ pub struct Window {
     pub window: gtk::ApplicationWindow,
     pub frame: Rc<Frame>,
     pub list: Rc<List>,
+    pub icons: Icons,
     pub model: Model,
     pub page: Cell<Page>,
     pub ready: Cell<bool>,
@@ -48,10 +50,12 @@ impl Window {
         let window = gtk::ApplicationWindow::new(app);
         window.set_title(Some(&t("Software", &[])));
         window.set_default_size(WIDE, HIGH);
+        let icons = Icons::default();
         let window = Rc::new(Window {
             window,
             frame: Frame::new(),
-            list: List::new(),
+            list: List::new(icons.clone()),
+            icons,
             model,
             page: Cell::new(Page::Apps),
             ready: Cell::new(false),

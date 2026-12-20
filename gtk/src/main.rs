@@ -1,5 +1,6 @@
 mod frame;
 mod front;
+mod icons;
 mod lines;
 mod list;
 mod row;

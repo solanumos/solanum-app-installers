@@ -6,12 +6,17 @@ use solanum_common::look::gtk::pango::EllipsizeMode;
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::status::Status;
 
+use crate::icons::{Icon, Icons};
+
+const SIZE: i32 = 32;
+
 pub struct Row {
     pub root: gtk::Box,
     heading: gtk::Label,
     note: gtk::Label,
     line: gtk::Box,
     mark: Mark,
+    icon: Icon,
     name: gtk::Label,
     from: gtk::Label,
     detail: gtk::Label,
@@ -45,6 +50,7 @@ impl Row {
         line.add_css_class("line");
         let mark = Mark::new(Status::NotRun);
         mark.widget().set_valign(gtk::Align::Center);
+        let icon = Icon::new(SIZE);
         let (name, from) = (one_line("label"), caption("", "word"));
         let detail = one_line("help");
         let title = gtk::Box::new(gtk::Orientation::Horizontal, 8);
@@ -57,6 +63,7 @@ impl Row {
         text.append(&detail);
         let badge = caption("", "word");
         line.append(mark.widget());
+        line.append(&icon.image);
         line.append(&text);
         line.append(&badge);
         root.append(&heading);
@@ -68,6 +75,7 @@ impl Row {
             note,
             line,
             mark,
+            icon,
             name,
             from,
             detail,
@@ -79,13 +87,17 @@ impl Row {
         say(&self.heading, heading);
     }
 
-    pub fn show(&self, entry: &Entry, face: &Face, mixed: bool) {
+    pub fn show(&self, entry: &Entry, face: &Face, mixed: bool, icons: &Icons) {
         let note = matches!(entry, Entry::Note { .. });
         say(&self.note, if note { &face.name } else { "" });
         self.line.set_visible(!note);
         if note {
             return;
         }
+        let item = match entry {
+            Entry::Item(item) => Some(item),
+            _ => None,
+        };
         self.name.set_text(&face.name);
         say(&self.from, if mixed { &face.from } else { "" });
         say(&self.detail, &face.detail);
@@ -103,6 +115,10 @@ impl Row {
         match failed {
             true => self.line.add_css_class("critical"),
             false => self.line.remove_css_class("critical"),
+        }
+        self.icon.image.set_visible(item.is_some());
+        if let Some(item) = item {
+            self.icon.show(item, icons);
         }
     }
 }

@@ -28,6 +28,12 @@ impl Window {
 
     fn read(self: &Rc<Self>) {
         self.ready.set(true);
+        let window = Rc::downgrade(self);
+        self.icons.read(move || {
+            if let Some(window) = window.upgrade() {
+                window.list.redraw();
+            }
+        });
         self.load();
     }
 }
