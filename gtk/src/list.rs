@@ -182,10 +182,9 @@ impl List {
     }
 
     pub fn redraw(&self) {
-        for (item, row) in self.rows.borrow().iter() {
-            if item.item().is_some() {
-                self.draw(item, row);
-            }
+        let rows = self.rows.borrow().clone();
+        for (item, row) in rows.iter().filter(|(item, _)| item.item().is_some()) {
+            self.draw(item, row);
         }
     }
 
