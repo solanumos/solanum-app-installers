@@ -12,22 +12,15 @@ pub struct Queue {
     waiting: Vec<Named>,
 }
 
-impl Item {
-    pub fn named(&self) -> Named {
-        Named {
-            change: self.change(),
-            name: self.name.clone(),
-        }
-    }
-}
-
 impl Marks {
     pub fn toggle(&mut self, item: &Item) {
-        let before = self.marked.len();
+        let acts = item.acts();
+        let next = match self.of(&item.key) {
+            None => acts.first(),
+            Some(marked) => acts.iter().skip_while(|act| **act != marked).nth(1),
+        };
         self.marked.retain(|named| named.change.key != item.key);
-        if self.marked.len() == before {
-            self.marked.push(item.named());
-        }
+        self.marked.extend(next.map(|act| item.named(*act)));
     }
 
     pub fn of(&self, key: &Key) -> Option<Act> {
@@ -39,8 +32,12 @@ impl Marks {
         &self.marked
     }
 
-    pub fn take(&mut self) -> Vec<Named> {
-        std::mem::take(&mut self.marked)
+    pub fn forget(&mut self, ran: &[Named]) {
+        self.marked.retain(|named| !ran.contains(named));
+    }
+
+    pub fn clear(&mut self) {
+        self.marked.clear();
     }
 }
 

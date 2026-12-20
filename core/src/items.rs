@@ -3,6 +3,7 @@ use serde::Serialize;
 use crate::appstream::Described;
 use crate::change::{Act, Change, Key};
 use crate::databases::Listed;
+use crate::job::Named;
 use crate::web::Site;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -75,6 +76,13 @@ impl Item {
 
     pub fn change(&self) -> Change {
         Change::new(self.acts()[0], self.key.clone())
+    }
+
+    pub fn named(&self, act: Act) -> Named {
+        Named {
+            change: Change::new(act, self.key.clone()),
+            name: self.name.clone(),
+        }
     }
 
     pub(crate) fn pictured(mut self, described: Option<&Described>) -> Item {
