@@ -367,8 +367,8 @@ impl Worker {
             true => Vec::new(),
             false => self.queue.clear(),
         };
-        (self.tell)(Told::Over(job));
         (self.tell)(Told::Past(history::read()));
+        (self.tell)(Told::Over(job));
         if !left.is_empty() {
             (self.tell)(Told::NotRun(left));
             (self.tell)(Told::Waiting(Vec::new()));
