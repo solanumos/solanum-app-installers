@@ -1,3 +1,6 @@
+use std::io::Write;
+use std::process::{Command, Stdio};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use software_core::change::Key;
@@ -5,8 +8,10 @@ use software_core::desk::{Desk, Question, Shows, Then};
 use software_core::items::{Details, Entry};
 use software_core::model::Told;
 use software_core::pages::Page;
+use software_core::web;
 use solanum_common::events::Event;
 use solanum_common::status::Status;
+use solanum_common::words::t;
 
 use super::details::{Look, Text};
 use super::dialog::Dialog;
@@ -15,6 +20,7 @@ use super::list::List;
 
 const SHOWN: Duration = Duration::from_secs(12);
 const BEAT: Duration = Duration::from_millis(120);
+const CLIPBOARD: &str = "wl-copy";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Zone {
@@ -50,6 +56,21 @@ pub struct Pages {
     beaten: Instant,
     hidden: bool,
     pub ended: bool,
+}
+
+fn copied(text: &str) -> bool {
+    let mut command = Command::new(CLIPBOARD);
+    command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    let Ok(mut child) = command.spawn() else {
+        return false;
+    };
+    let input = child.stdin.take();
+    let written = input.is_some_and(|mut input| input.write_all(text.as_bytes()).is_ok());
+    thread::spawn(move || child.wait());
+    written
 }
 
 impl Pages {
@@ -98,13 +119,14 @@ impl Pages {
                 self.over.retain(|over| !matches!(over, Over::Answer(..)));
             }
             Shows::Marks if self.zone == Zone::Marks => self.zone = Zone::Rows,
-            Shows::Marks | Shows::Job | Shows::Read | Shows::Shot(..) | Shows::Copy(_) => {}
+            Shows::Marks | Shows::Job | Shows::Read | Shows::Shot(..) => {}
             Shows::Notice(status, text) => self.say(status, text),
             Shows::Quiet => self.notice = None,
             Shows::Ask(question) => self.ask(question),
             Shows::Choose(event) => self.choose(event),
             Shows::Form => self.over.push(Over::Form(Form::new())),
             Shows::Added => self.close_form(),
+            Shows::Copy(text) => self.copy(&text),
             Shows::Details(key, details) => self.known = Some((key, details)),
             Shows::Hide => self.hidden = true,
             Shows::End => self.ended = true,
@@ -191,6 +213,14 @@ impl Pages {
         };
         let dialog = Dialog::new("", Text::default(), Vec::new());
         self.over.push(Over::Row(dialog.follows(), entry.clone()));
+    }
+
+    fn copy(&mut self, text: &str) {
+        let none = "There's no clipboard here. The address is %s";
+        match web::desktop() && copied(text) {
+            true => self.say(Status::Pass, t("The address is copied", &[])),
+            false => self.say(Status::Warn, t(none, &[&text])),
+        }
     }
 
     pub fn left(&self) -> bool {
