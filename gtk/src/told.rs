@@ -141,12 +141,14 @@ impl Window {
     }
 
     fn question(self: &Rc<Self>, event: &Event) {
-        if self.leaving.get() {
-            return self.model.answer("");
-        }
+        let (back, go) = (event.items.first(), event.items.last());
         let agreed = self.agreed.borrow().contains(&event.text);
-        if let Some(go) = event.items.last().filter(|_| agreed) {
-            return self.model.answer(go);
+        let known = match self.leaving.get() {
+            true => back,
+            false => go.filter(|_| agreed),
+        };
+        if let Some(answer) = known {
+            return self.model.answer(answer);
         }
         let window = self.clone();
         ask::answer(&self.window, event, move |answer| {
