@@ -15,6 +15,7 @@ use crate::follow::{Trouble, follow};
 
 const PROGRAM: &str = "docker";
 const PULLING: Duration = Duration::from_secs(30 * 60);
+const LISTING: u64 = 5;
 const ASKING: u64 = 60;
 const STOPPING: u64 = 120;
 
@@ -233,7 +234,7 @@ impl Database {
 
 pub fn list() -> Vec<Listed> {
     let running = match engine::in_use() {
-        Some(_) => asked(ASKING, &["ps", "--format", "{{.Names}}"])
+        Some(_) => asked(LISTING, &["ps", "--format", "{{.Names}}"])
             .map(|output| output.text())
             .unwrap_or_default(),
         None => String::new(),
