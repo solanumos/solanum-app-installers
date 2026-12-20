@@ -1,9 +1,10 @@
 use std::rc::Rc;
 
+use software_core::change::Key;
 use software_core::desk::{Desk, Question, Shows};
-use software_core::items::Entry;
-use software_core::model::Ask;
+use software_core::items::{Details, Entry};
 use software_core::pages::Page;
+use solanum_common::events::Event;
 use solanum_common::look::gtk;
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::status::Status;
@@ -24,17 +25,26 @@ impl Window {
         match shows {
             Shows::Rows(entries) => self.fill(entries),
             Shows::Load => self.load(),
+            Shows::Page(page) => {
+                self.show(page);
+                self.enter();
+            }
+            Shows::Read => self.read_icons(),
             Shows::Job => self.worked(),
             Shows::Marks => self.marked(),
             Shows::Notice(status, text) => self.notice.say(status, &text),
             Shows::Quiet => self.notice.hide(),
             Shows::Ask(question) => self.ask(question),
+            Shows::Choose(event) => self.choose(&event),
             Shows::Form => self.open_form(),
+            Shows::Added => self.close_form(),
             Shows::Copy(text) => {
                 self.window.clipboard().set_text(&text);
                 let copied = t("The address is copied", &[]);
                 self.notice.say(Status::Pass, &copied);
             }
+            Shows::Details(key, details) => self.detailed(&key, &details),
+            Shows::Shot(url, shot) => self.pane.shot.came(url, shot),
             Shows::Hide => self.window.set_visible(false),
             Shows::End => self.window.destroy(),
         }
@@ -59,6 +69,29 @@ impl Window {
             self.list.enter();
         }
         self.hint();
+    }
+
+    fn read_icons(self: &Rc<Self>) {
+        let window = Rc::downgrade(self);
+        self.icons.read(move || {
+            if let Some(window) = window.upgrade() {
+                window.list.redraw();
+            }
+        });
+    }
+
+    fn detailed(&self, key: &Key, details: &Details) {
+        if let Some(Entry::Item(item)) = self.list.current().filter(|entry| entry.of(key)) {
+            self.pane.fill(&item, details);
+            self.hint();
+        }
+    }
+
+    fn choose(self: &Rc<Self>, event: &Event) {
+        let window = self.clone();
+        ask::answer(&self.window, event, move |answer| {
+            window.desk.borrow().answer(&answer);
+        });
     }
 
     fn ask(self: &Rc<Self>, question: Question) {
@@ -86,9 +119,7 @@ impl Window {
         else {
             return self.close_form();
         };
-        self.adding.replace(Some(name.clone()));
-        let desk = self.desk.borrow();
-        desk.model.ask(Ask::AddSite(name, address, icon));
+        self.desk.borrow_mut().add_site(name, address, icon);
     }
 
     pub fn mark(self: &Rc<Self>) {

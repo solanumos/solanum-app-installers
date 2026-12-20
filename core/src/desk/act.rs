@@ -143,7 +143,11 @@ impl Desk {
         vec![Shows::Notice(Status::Running, looking)]
     }
 
-    pub fn previewed(&mut self, of: &[Change], preview: Result<Preview, String>) -> Vec<Shows> {
+    pub(super) fn previewed(
+        &mut self,
+        of: &[Change],
+        preview: Result<Preview, String>,
+    ) -> Vec<Shows> {
         if tokens(&self.asked) != of {
             return Vec::new();
         }
@@ -214,7 +218,7 @@ impl Desk {
         self.leaving = false;
     }
 
-    pub fn ended(&self) -> Option<Shows> {
+    pub(super) fn ended(&self) -> Option<Shows> {
         (self.leaving && !self.model.working()).then_some(Shows::End)
     }
 }

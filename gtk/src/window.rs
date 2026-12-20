@@ -4,7 +4,6 @@ use std::rc::Rc;
 use software_core::desk::Desk;
 use software_core::items::Entry;
 use software_core::keys;
-use software_core::model::Ask;
 use software_core::pages::Page;
 use solanum_common::log;
 use solanum_common::look::gtk::prelude::*;
@@ -36,7 +35,6 @@ pub struct Window {
     pub notice: Notice,
     pub tray: Tray,
     pub desk: Rc<RefCell<Desk>>,
-    pub adding: RefCell<Option<String>>,
     entering: Cell<bool>,
     middle: gtk::Box,
 }
@@ -46,7 +44,7 @@ impl Window {
         let desk = Desk::open(|told| {
             glib::idle_add_once(move || {
                 if let Some(window) = crate::open() {
-                    window.told(told);
+                    window.act(|desk, on| desk.told(told, on));
                 }
             });
         });
@@ -69,7 +67,6 @@ impl Window {
             notice: Notice::new(),
             tray: Tray::new(),
             desk,
-            adding: RefCell::default(),
             entering: Cell::new(true),
             middle: gtk::Box::new(gtk::Orientation::Horizontal, 0),
         });
@@ -122,7 +119,7 @@ impl Window {
         let window = Rc::downgrade(self);
         self.pane.shot.on_want(move |url| {
             if let Some(window) = window.upgrade() {
-                window.desk.borrow().model.ask(Ask::Shot(url));
+                window.desk.borrow().fetch_shot(url);
             }
         });
         let window = Rc::downgrade(self);
@@ -299,6 +296,7 @@ impl Window {
     }
 
     pub fn close_form(self: &Rc<Self>) {
+        self.desk.borrow_mut().leave_form();
         self.form.close();
         self.middle.set_visible(true);
         self.enter();

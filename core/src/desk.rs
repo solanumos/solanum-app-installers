@@ -1,13 +1,17 @@
 mod act;
+mod told;
 
 use std::collections::HashMap;
 use std::io;
+use std::path::PathBuf;
 
+use solanum_common::events::Event;
 use solanum_common::status::Status;
 use solanum_common::words::t;
 
+use crate::change::Key;
 use crate::history::{self, Past};
-use crate::items::Entry;
+use crate::items::{Details, Entry};
 use crate::job::{Job, Named};
 use crate::lists::View;
 use crate::model::{Ask, Model, Told};
@@ -17,22 +21,23 @@ use crate::queue::Marks;
 pub use act::{Question, Then};
 
 pub struct Desk {
-    pub model: Model,
     pub marks: Marks,
+    pub job: Option<Job>,
     pub page: Page,
     pub query: String,
     pub thing: Option<String>,
-    pub view: View,
-    pub ready: bool,
-    pub job: Option<Job>,
-    pub waiting: Vec<Named>,
-    pub past: Vec<Past>,
-    pub agreed: Vec<String>,
-    pub going: bool,
-    pub leaving: bool,
+    model: Model,
+    view: View,
+    ready: bool,
+    waiting: Vec<Named>,
+    past: Vec<Past>,
     places: HashMap<Page, Entry>,
     shown: Option<(Page, String)>,
     asked: Vec<Named>,
+    agreed: Vec<String>,
+    adding: Option<String>,
+    going: bool,
+    leaving: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -46,13 +51,19 @@ pub enum Aim {
 pub enum Shows {
     Rows(Vec<Entry>),
     Load,
+    Page(Page),
+    Read,
     Job,
     Marks,
     Notice(Status, String),
     Quiet,
     Ask(Question),
+    Choose(Event),
     Form,
+    Added,
     Copy(String),
+    Details(Key, Details),
+    Shot(String, Result<PathBuf, String>),
     Hide,
     End,
 }
@@ -72,22 +83,23 @@ impl Desk {
         let model = Model::start(told)?;
         model.ask(Ask::Read);
         Ok(Desk {
-            model,
             marks: Marks::default(),
+            job: None,
             page: Page::Apps,
             query: String::new(),
             thing: None,
+            model,
             view: View::default(),
             ready: false,
-            job: None,
             waiting: Vec::new(),
             past: Vec::new(),
-            agreed: Vec::new(),
-            going: false,
-            leaving: false,
             places: HashMap::new(),
             shown: None,
             asked: Vec::new(),
+            agreed: Vec::new(),
+            adding: None,
+            going: false,
+            leaving: false,
         })
     }
 
@@ -106,6 +118,7 @@ impl Desk {
         }
         self.page = page;
         self.query.clear();
+        self.leave_form();
     }
 
     pub fn aim(&mut self, on: Option<Entry>) -> Aim {
@@ -153,16 +166,8 @@ impl Desk {
         None
     }
 
-    pub fn went(&self) -> Vec<Entry> {
+    fn went(&self) -> Vec<Entry> {
         history::entries(self.job.as_ref(), &self.waiting, &self.past)
-    }
-
-    pub fn went_on(&self) -> Vec<Shows> {
-        let mut shows = vec![Shows::Job];
-        if self.on(Page::Running) {
-            shows.push(Shows::Rows(self.went()));
-        }
-        shows
     }
 
     pub fn word(&self) -> String {
@@ -172,5 +177,17 @@ impl Desk {
             Some(_) => t("Working", &[]),
             None => String::new(),
         }
+    }
+
+    pub fn fetch_shot(&self, url: String) {
+        self.model.ask(Ask::Shot(url));
+    }
+
+    pub fn answer(&self, text: &str) {
+        self.model.answer(text);
+    }
+
+    pub fn end(&self) {
+        self.model.end();
     }
 }
