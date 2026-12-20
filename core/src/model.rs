@@ -1,5 +1,6 @@
 use std::io;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
@@ -86,12 +87,14 @@ type Running = Arc<Mutex<Option<Runner>>>;
 
 pub struct Model {
     work: Sender<Work>,
+    starting: Arc<AtomicUsize>,
     running: Running,
     thread: Mutex<Option<JoinHandle<()>>>,
 }
 
 struct Worker {
     work: Sender<Work>,
+    starting: Arc<AtomicUsize>,
     running: Running,
     tell: Tell,
     store: Store,
@@ -101,6 +104,12 @@ struct Worker {
 
 fn locked(running: &Running) -> MutexGuard<'_, Option<Runner>> {
     running.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Ask {
+    fn starts(&self) -> bool {
+        matches!(self, Ask::Run(_) | Ask::Set(_))
+    }
 }
 
 impl Setting {
@@ -166,9 +175,10 @@ fn cared(care: Care, name: &str, tell: &Tell) -> Result<String, String> {
 impl Model {
     pub fn start(told: impl Fn(Told) + Send + Sync + 'static) -> io::Result<Model> {
         let (work, waiting) = mpsc::channel();
-        let running: Running = Arc::default();
+        let (starting, running): (Arc<AtomicUsize>, Running) = Default::default();
         let worker = Worker {
             work: work.clone(),
+            starting: Arc::clone(&starting),
             running: Arc::clone(&running),
             tell: Arc::new(told),
             store: Store::default(),
@@ -180,6 +190,7 @@ impl Model {
             .spawn(move || worker.serve(waiting))?;
         Ok(Model {
             work,
+            starting,
             running,
             thread: Mutex::new(Some(thread)),
         })
@@ -194,6 +205,9 @@ impl Model {
     }
 
     pub fn ask(&self, ask: Ask) {
+        if ask.starts() {
+            self.starting.fetch_add(1, Ordering::SeqCst);
+        }
         let _ = self.work.send(Work::Ask(ask));
     }
 
@@ -210,7 +224,7 @@ impl Model {
     }
 
     pub fn working(&self) -> bool {
-        locked(&self.running).is_some()
+        self.starting.load(Ordering::SeqCst) > 0 || locked(&self.running).is_some()
     }
 }
 
@@ -219,7 +233,11 @@ impl Worker {
         for work in waiting {
             match work {
                 Work::End => return,
-                Work::Ask(ask) => self.asked(ask),
+                Work::Ask(ask) => {
+                    let starts = usize::from(ask.starts());
+                    self.asked(ask);
+                    self.starting.fetch_sub(starts, Ordering::SeqCst);
+                }
                 Work::Heard(Heard::Event(event)) => self.heard(event),
                 Work::Heard(Heard::Ended(ending)) => {
                     let mut job = self.job.take().unwrap_or_default();
