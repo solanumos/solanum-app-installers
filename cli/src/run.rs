@@ -3,6 +3,7 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
 use software_core::job::{Job, Named};
+use software_core::model::Setting;
 use software_core::runner::{HELPER, Heard, Runner};
 use software_core::{after, now, stop};
 use solanum_common::events::{self, Ending, Event, Kind};
@@ -10,8 +11,8 @@ use solanum_common::status::Status;
 use solanum_common::words::t;
 use solanum_common::{log, privilege};
 
-use crate::Done;
 use crate::terminal::{self, Echo, Shown};
+use crate::{Done, Options};
 
 const TICK: Duration = Duration::from_millis(100);
 const LONGEST: Duration = Duration::from_secs(25 * 60 * 60);
@@ -141,4 +142,18 @@ pub fn whole(mut asked: Asked) -> Result<Job, String> {
         shown.note(&t("Try again with: %s", &[&again]));
     }
     Ok(job)
+}
+
+pub fn setting(setting: &Setting, options: Options) -> Done {
+    if options.events {
+        return relayed(&setting.words());
+    }
+    let job = whole(Asked {
+        words: setting.words(),
+        job: Job::default(),
+        waiting: &[],
+        said: &[],
+        yes: options.yes,
+    })?;
+    Ok(code(job.ending.as_ref()))
 }

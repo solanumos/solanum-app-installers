@@ -1,5 +1,6 @@
 mod changes;
 mod lists;
+mod places;
 mod queue;
 mod run;
 mod terminal;
@@ -18,6 +19,9 @@ const USAGE: &str = "usage: solanum-software list [PAGE] [--installed] [--json]
        solanum-software remove THING... [--yes] [--events]
        solanum-software queue [install:THING | remove:THING]... [--yes] [--events] [--json]
        solanum-software history [--json]
+       solanum-software engine [docker | podman] [--events] [--json]
+       solanum-software ports [localhost | all] [--events] [--json]
+       solanum-software sources [add flathub | add NAME] [--events] [--json]
 
 A PAGE is apps, installed, debian, flathub, packages, tools, extras or web. A THING
 is one of Solanum's picks (gimp), a dev tool or an extra (docker, gaming), a Debian
@@ -64,11 +68,16 @@ fn usage() -> ExitCode {
 }
 
 fn fits(words: &[&str], options: &[String]) -> bool {
-    let changes = matches!(words, ["install" | "remove" | "queue", _, ..]);
+    let root = matches!(
+        words,
+        ["install" | "remove" | "queue", _, ..] | ["engine" | "ports", _] | ["sources", "add", _]
+    );
+    let asks = matches!(words, ["install" | "remove" | "queue", ..]);
     let told = matches!(words, ["list" | "search" | "show", ..] | [_]);
     options.iter().all(|option| match option.as_str() {
         "--json" => told,
-        "--events" | "--yes" => changes,
+        "--events" => root,
+        "--yes" => asks,
         "--installed" => words.first() == Some(&"list"),
         _ => false,
     })
@@ -86,6 +95,12 @@ fn act(words: &[&str], options: Options) -> Option<Done> {
         ["queue"] => queue::now(options),
         ["queue", changes @ ..] => changes::queue(changes, options),
         ["history"] => queue::history(options),
+        ["engine"] => places::engine(options),
+        ["engine", engine] => places::choose(engine, options),
+        ["ports"] => places::ports(options),
+        ["ports", ports] => places::open(ports, options),
+        ["sources"] => places::sources(options),
+        ["sources", "add", name] => places::add(name, options),
         _ => return None,
     })
 }
