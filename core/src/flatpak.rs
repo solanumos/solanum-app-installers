@@ -11,6 +11,8 @@ pub const FLATHUB_URL: &str = "https://dl.flathub.org/repo/flathub.flatpakrepo";
 const CONFIG: &str = "/var/lib/flatpak/repo/config";
 const APPS: &str = "/var/lib/flatpak/app";
 const COLUMNS: &str = "--columns=application,name,size,origin";
+const DOING: [&str; 3] = ["Installing", "Updating", "Uninstalling"];
+const ENDS: [char; 2] = ['…', '.'];
 const UNITS: [(&str, f64); 10] = [
     ("byte", 1.0),
     ("bytes", 1.0),
@@ -97,16 +99,24 @@ pub fn installed() -> BTreeMap<String, Flatpak> {
     }
 }
 
+fn digits(text: &str) -> Option<u64> {
+    text.parse().ok()
+}
+
+fn counted(word: &str) -> Option<(u64, u64)> {
+    let (at, of) = word.trim_end_matches(ENDS).split_once('/')?;
+    Some((digits(at)?, digits(of)?))
+}
+
 pub fn percent(line: &str) -> Option<u64> {
-    let digits = |text: &str| text.parse::<u64>().ok();
-    let mut words = line.split_whitespace();
-    let (at, of) = words.find_map(|word| {
-        let (at, of) = word.split_once('/')?;
-        Some((digits(at)?, digits(of.trim_end_matches(['…', '.']))?))
-    })?;
-    if at == 0 || of == 0 || at > of {
+    let mut words = line.split_whitespace().peekable();
+    let doing = words.next()?.trim_end_matches(ENDS);
+    if !DOING.contains(&doing) {
         return None;
     }
+    let place = words.peek().and_then(|word| counted(word));
     let part = words.find_map(|word| digits(word.strip_suffix('%')?));
-    Some(((at - 1) * 100 + part.unwrap_or(0).min(100)) / of)
+    let (at, of) = place.or(part.map(|_| (1, 1)))?;
+    let sound = at > 0 && at <= of;
+    sound.then(|| ((at - 1) * 100 + part.unwrap_or(0).min(100)) / of)
 }
