@@ -140,6 +140,11 @@ impl Frame {
             frame.iter().for_each(|frame| frame.hear(Moved::Searched));
         });
         let frame = Rc::downgrade(self);
+        self.search.connect_changed(move |_| {
+            let frame = frame.upgrade().filter(|frame| !frame.query().is_empty());
+            frame.iter().for_each(|frame| frame.find());
+        });
+        let frame = Rc::downgrade(self);
         self.search.connect_activate(move |_| {
             frame
                 .upgrade()

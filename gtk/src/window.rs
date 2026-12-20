@@ -296,12 +296,7 @@ impl Window {
     fn moved(self: &Rc<Self>, moved: Moved) {
         match moved {
             Moved::Page(page) => self.show(page),
-            Moved::Searched => {
-                if !self.frame.query().is_empty() {
-                    self.frame.find();
-                }
-                self.load();
-            }
+            Moved::Searched => self.load(),
             Moved::Enter => self.enter(),
             Moved::Leave => self.leave(),
         }
