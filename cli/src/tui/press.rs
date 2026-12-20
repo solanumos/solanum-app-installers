@@ -1,4 +1,5 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use software_core::desk::Desk;
 use software_core::pages::Page;
 
 use super::dialog::Picked;
@@ -66,6 +67,8 @@ impl Pages {
             KeyCode::PageDown => self.step(FAR),
             KeyCode::Home => self.step(isize::MIN),
             KeyCode::End => self.step(isize::MAX),
+            KeyCode::Enter => self.act(Desk::enter),
+            KeyCode::Delete => self.act(Desk::remove),
             KeyCode::Left => self.zone = Zone::Pages,
             KeyCode::Right => self.open_row(),
             _ => self.press_any(key),
@@ -138,9 +141,24 @@ impl Pages {
 
     fn press_over(&mut self, over: Over, key: &KeyEvent) {
         match over {
+            Over::Question(mut dialog, then) => match dialog.press(key) {
+                Picked::Nothing => self.over.push(Over::Question(dialog, then)),
+                Picked::Back => {}
+                Picked::Item(_) => self.act(|desk, _| desk.agreed(then)),
+            },
+            Over::Answer(mut dialog, items) => {
+                let picked = match dialog.press(key) {
+                    Picked::Nothing => return self.over.push(Over::Answer(dialog, items)),
+                    Picked::Back => 0,
+                    Picked::Item(at) => at + 1,
+                };
+                let answer = items.get(picked).cloned().unwrap_or_default();
+                self.desk.answer(&answer);
+            }
             Over::Row(mut dialog, entry) => match dialog.press(key) {
                 Picked::Nothing => self.over.push(Over::Row(dialog, entry)),
                 Picked::Back => {}
+                Picked::Item(at) => self.act(|desk, _| desk.press(Some(&entry), at)),
             },
         }
     }

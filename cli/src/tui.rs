@@ -10,6 +10,7 @@ mod text;
 use std::io;
 use std::process::ExitCode;
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Mutex, PoisonError};
 
 use software_core::desk::Desk;
 use software_core::model::Told;
@@ -19,6 +20,7 @@ use solanum_common::tui::usable;
 use solanum_common::words::t;
 
 use crate::Done;
+use crate::terminal;
 use pages::Pages;
 use screen::{Bell, Screen};
 
@@ -26,12 +28,20 @@ struct Loop {
     pages: Pages,
     screen: Screen,
     heard: Receiver<Told>,
+    lent: Sender<()>,
 }
 
-fn desk(bell: Bell, told: Sender<Told>) -> io::Result<Desk> {
+fn desk(bell: Bell, told: Sender<Told>, lent: Receiver<()>) -> io::Result<Desk> {
+    let lent = Mutex::new(lent);
     Desk::open(move |message| {
-        if told.send(message).is_ok() {
-            bell.ring();
+        let asking = matches!(message, Told::Asking);
+        if told.send(message).is_err() {
+            return;
+        }
+        bell.ring();
+        if asking {
+            let lent = lent.lock().unwrap_or_else(PoisonError::into_inner);
+            let _ = lent.recv();
         }
     })
 }
@@ -40,12 +50,37 @@ impl Loop {
     fn start() -> io::Result<Loop> {
         let bell = Bell::new()?;
         let (told, heard) = mpsc::channel();
+        let (lent, lends) = mpsc::channel();
         let screen = Screen::start(bell.clone())?;
         Ok(Loop {
-            pages: Pages::new(desk(bell, told)?),
+            pages: Pages::new(desk(bell, told, lends)?),
             screen,
             heard,
+            lent,
         })
+    }
+
+    fn password(&mut self) -> io::Result<()> {
+        self.screen.lend()?;
+        let _ = self.lent.send(());
+        let mut began = false;
+        for told in self.heard.iter() {
+            let over = match &told {
+                Told::Began(_) => {
+                    began = true;
+                    self.screen.asking();
+                    false
+                }
+                Told::Heard(_) | Told::Over(_) => true,
+                Told::Said(said) => !began && said.is_err(),
+                _ => false,
+            };
+            self.pages.told(told);
+            if over {
+                break;
+            }
+        }
+        self.screen.take_back()
     }
 
     fn round(&mut self) -> io::Result<bool> {
@@ -56,7 +91,10 @@ impl Loop {
             return Ok(false);
         }
         while let Ok(told) = self.heard.try_recv() {
-            self.pages.told(told);
+            match told {
+                Told::Asking => self.password()?,
+                told => self.pages.told(told),
+            }
         }
         while let Some(key) = self.screen.key()? {
             self.pages.press(key);
@@ -72,6 +110,7 @@ pub fn open(page: Option<Page>, thing: Option<&str>) -> Done {
     if !usable() {
         return Err(t("The pages need a terminal to show in", &[]));
     }
+    terminal::end_with_pipe(false);
     let failed = |error: io::Error| t("The screen didn't work: %s", &[&error]);
     let mut all = Loop::start().map_err(failed)?;
     if let Some(page) = page {
@@ -84,7 +123,7 @@ pub fn open(page: Option<Page>, thing: Option<&str>) -> Done {
             ended => break ended,
         }
     };
-    drop(all.screen);
+    drop((all.screen, all.lent));
     all.pages.desk.end();
     stop::pass_on();
     ran.map_err(failed)?;

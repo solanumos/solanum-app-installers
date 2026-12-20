@@ -3,7 +3,7 @@ use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 use software_core::items::Entry;
-use software_core::keys::Hint;
+use software_core::keys::{self, Hint};
 use software_core::pages::Page;
 use solanum_common::status::Status;
 use solanum_common::words::t;
@@ -76,14 +76,21 @@ impl Pages {
     }
 
     fn paint_over(&mut self, frame: &mut Frame, mut over: Over, width: usize, height: usize) {
-        let Over::Row(dialog, entry) = &mut over;
-        dialog.title = entry.face(None).name;
-        dialog.text = Text::of(entry, &self.known(entry));
+        if let Over::Row(dialog, entry) = &mut over {
+            dialog.title = entry.face(None).name;
+            dialog.text = Text::of(entry, &self.known(entry));
+            let actions = self.desk.actions(Some(entry)).into_iter();
+            dialog.items = actions.map(|action| action.label).collect();
+        }
         let notice = self.notice.as_ref();
         let mut foot = notice.map_or(Vec::new(), |notice| noticed(notice, width));
         let room = height.saturating_sub(foot.len() + 3);
-        let lines = dialog.draw(width, room);
-        foot.extend(hinted(&dialog.hints(), width));
+        let (lines, hints) = match &mut over {
+            Over::Question(dialog, _) | Over::Answer(dialog, _) | Over::Row(dialog, _) => {
+                (dialog.draw(width, room), dialog.hints())
+            }
+        };
+        foot.extend(hinted(&hints, width));
         let top = height.saturating_sub(foot.len());
         put(frame, lines, [0, 0, width, top]);
         put(frame, foot, [0, top, width, height - top]);
@@ -182,12 +189,14 @@ impl Pages {
     }
 
     fn hints(&self) -> Vec<Hint> {
+        let marked = self.desk.marks.all().len();
         let searching = self.desk.searching();
         let mut hints = match self.zone {
-            Zone::Rows => vec![("Up Down", t("move", &[]))],
+            Zone::Rows => keys::hints(self.list.current(), marked),
             Zone::Search => vec![("Down", t("results", &[]))],
             Zone::Pages => vec![("Up Down", t("pages", &[])), ("Enter", t("open", &[]))],
         };
+        hints.retain(|(keys, _)| *keys != "Space");
         if self.zone == Zone::Rows {
             if self.list.current().is_some() {
                 hints.push(("Right", t("more", &[])));

@@ -1,13 +1,14 @@
 use std::time::{Duration, Instant};
 
 use software_core::change::Key;
-use software_core::desk::{Desk, Shows};
+use software_core::desk::{Desk, Question, Shows, Then};
 use software_core::items::{Details, Entry};
 use software_core::model::Told;
 use software_core::pages::Page;
+use solanum_common::events::Event;
 use solanum_common::status::Status;
 
-use super::details::Text;
+use super::details::{Look, Text};
 use super::dialog::Dialog;
 use super::list::List;
 
@@ -21,6 +22,8 @@ pub enum Zone {
 }
 
 pub enum Over {
+    Question(Dialog, Then),
+    Answer(Dialog, Vec<String>),
     Row(Dialog, Entry),
 }
 
@@ -75,11 +78,19 @@ impl Pages {
         match shows {
             Shows::Rows(entries) => self.fill(entries),
             Shows::Load => self.load(),
+            Shows::Page(page) => {
+                self.turn(page);
+                self.zone = Zone::Rows;
+            }
+            Shows::Job if !self.works() => {
+                self.over.retain(|over| !matches!(over, Over::Answer(..)));
+            }
             Shows::Marks | Shows::Job | Shows::Read | Shows::Shot(..) => {}
             Shows::Form | Shows::Added | Shows::Copy(_) | Shows::Hide => {}
-            Shows::Ask(_) | Shows::Choose(_) | Shows::Page(_) => {}
             Shows::Notice(status, text) => self.say(status, text),
             Shows::Quiet => self.notice = None,
+            Shows::Ask(question) => self.ask(question),
+            Shows::Choose(event) => self.choose(event),
             Shows::Details(key, details) => self.known = Some((key, details)),
             Shows::End => self.ended = true,
         }
@@ -131,6 +142,22 @@ impl Pages {
         });
     }
 
+    fn ask(&mut self, question: Question) {
+        let mut text = Text::default();
+        for line in &question.lines {
+            text.add(Look::Plain, line);
+        }
+        let first = usize::from(!question.risky);
+        let dialog = Dialog::new(&question.text, text, vec![question.go]).starts(first);
+        self.over.push(Over::Question(dialog, question.then));
+    }
+
+    fn choose(&mut self, event: Event) {
+        let items = event.items.iter().skip(1).cloned().collect();
+        let dialog = Dialog::new(&event.text, Text::default(), items);
+        self.over.push(Over::Answer(dialog, event.items));
+    }
+
     pub fn known(&self, entry: &Entry) -> Details {
         let known = self.known.as_ref().filter(|(key, _)| entry.of(key));
         known
@@ -142,8 +169,12 @@ impl Pages {
         let Some(entry) = self.list.current().filter(|entry| entry.chosen()) else {
             return;
         };
-        let dialog = Dialog::new("", Text::default());
+        let dialog = Dialog::new("", Text::default(), Vec::new());
         self.over.push(Over::Row(dialog, entry.clone()));
+    }
+
+    fn works(&self) -> bool {
+        self.desk.job.as_ref().is_some_and(|job| !job.over())
     }
 
     pub fn tick(&mut self) {
