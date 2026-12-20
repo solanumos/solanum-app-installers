@@ -7,6 +7,7 @@ use crate::change::{Act, Change};
 use crate::items::Entry;
 use crate::job::Named;
 use crate::model::Ask;
+use crate::pages::Page;
 use crate::preview::{Preview, go, sum};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -51,20 +52,26 @@ impl Desk {
         actions
     }
 
+    fn here<'a>(&self, on: Option<&'a Entry>) -> Option<&'a Entry> {
+        let shown = self.shown.as_ref();
+        let now = |(page, query): &(Page, String)| *page == self.page && *query == self.query;
+        on.filter(|_| shown.is_some_and(now))
+    }
+
     pub fn enter(&mut self, on: Option<&Entry>) -> Vec<Shows> {
-        match on {
+        match self.here(on) {
             Some(Entry::Item(_)) if !self.marks.all().is_empty() => self.run_marked(),
             on => self.press(on, 0),
         }
     }
 
     pub fn press(&mut self, on: Option<&Entry>, at: usize) -> Vec<Shows> {
-        let action = self.actions(on).into_iter().nth(at);
+        let action = self.actions(self.here(on)).into_iter().nth(at);
         action.map_or_else(Vec::new, |action| self.act(action))
     }
 
     pub fn remove(&mut self, on: Option<&Entry>) -> Vec<Shows> {
-        let mut actions = self.actions(on).into_iter();
+        let mut actions = self.actions(self.here(on)).into_iter();
         let action = actions.find(|action| action.does.removes());
         action.map_or_else(Vec::new, |action| self.act(action))
     }
@@ -114,7 +121,7 @@ impl Desk {
     }
 
     pub fn mark(&mut self, on: Option<&Entry>) -> Vec<Shows> {
-        match on {
+        match self.here(on) {
             Some(Entry::Item(item)) => {
                 self.marks.toggle(item);
                 vec![Shows::Marks]

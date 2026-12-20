@@ -260,12 +260,20 @@ impl Window {
     fn moved(self: &Rc<Self>, moved: Moved) {
         match moved {
             Moved::Page(page) => self.show(page),
-            Moved::Searched => {
-                self.desk.borrow_mut().query = self.frame.query();
-                self.load();
+            Moved::Searched => self.search(),
+            Moved::Enter => {
+                self.search();
+                self.enter();
             }
-            Moved::Enter => self.enter(),
             Moved::Leave => self.leave(),
+        }
+    }
+
+    fn search(self: &Rc<Self>) {
+        let query = self.frame.query();
+        if self.desk.borrow().query != query {
+            self.desk.borrow_mut().query = query;
+            self.load();
         }
     }
 
