@@ -54,6 +54,7 @@ pub struct Window {
     pub past: RefCell<Vec<Past>>,
     pub going: Cell<bool>,
     entering: Cell<bool>,
+    pub leaving: Cell<bool>,
     middle: gtk::Box,
 }
 
@@ -100,6 +101,7 @@ impl Window {
             past: RefCell::default(),
             going: Cell::new(false),
             entering: Cell::new(true),
+            leaving: Cell::new(false),
             middle: gtk::Box::new(gtk::Orientation::Horizontal, 0),
         });
         window.lay_out();
@@ -108,6 +110,11 @@ impl Window {
         window.load();
         window.model.ask(Ask::Read);
         Some(window)
+    }
+
+    pub fn come(&self) {
+        self.leaving.set(false);
+        self.window.present();
     }
 
     fn lay_out(&self) {
@@ -171,6 +178,10 @@ impl Window {
     }
 
     fn watch(self: &Rc<Self>) {
+        let window = Rc::downgrade(self);
+        self.window.connect_close_request(move |_| {
+            glib::Propagation::from(window.upgrade().is_some_and(|window| window.stays()))
+        });
         let window = Rc::downgrade(self);
         self.window.connect_focus_widget_notify(move |_| {
             if let Some(window) = window.upgrade() {

@@ -141,6 +141,9 @@ impl Window {
     }
 
     fn question(self: &Rc<Self>, event: &Event) {
+        if self.leaving.get() {
+            return self.model.answer("");
+        }
         let agreed = self.agreed.borrow().contains(&event.text);
         if let Some(go) = event.items.last().filter(|_| agreed) {
             return self.model.answer(go);
@@ -166,6 +169,7 @@ impl Window {
         }
         self.job.replace(Some(job));
         self.went_on();
+        self.close_when_done();
     }
 
     fn not_run(&self, left: &[Named]) {

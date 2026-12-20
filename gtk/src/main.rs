@@ -115,7 +115,7 @@ fn show(app: &gtk::Application, place: &Place) -> i32 {
     if let Some(page) = place.page {
         window.go(page, place.thing.as_deref());
     }
-    window.window.present();
+    window.come();
     if before.is_some() {
         front::come();
     }

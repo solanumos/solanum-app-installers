@@ -222,4 +222,37 @@ impl Window {
         self.running.show(self.job.borrow().as_ref());
         self.looked();
     }
+
+    pub fn stays(self: &Rc<Self>) -> bool {
+        if !self.model.working() {
+            return false;
+        }
+        if self.leaving.get() {
+            return true;
+        }
+        let text = t("Close Software while it works?", &[]);
+        let line = "The change that's running finishes first. The ones after it don't run";
+        let question = Question {
+            text: &text,
+            lines: &[t(line, &[])],
+            go: &t("Stop and close", &[]),
+            risky: true,
+        };
+        let window = self.clone();
+        ask::agree(&self.window, question, move |agreed| {
+            if agreed {
+                window.leaving.set(true);
+                window.stop();
+                window.window.set_visible(false);
+                window.close_when_done();
+            }
+        });
+        true
+    }
+
+    pub fn close_when_done(&self) {
+        if self.leaving.get() && !self.model.working() {
+            self.window.destroy();
+        }
+    }
 }
