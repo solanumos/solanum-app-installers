@@ -19,6 +19,7 @@ use crate::lists::View;
 use crate::pages::Page;
 use crate::preview::Preview;
 use crate::queue::Queue;
+use crate::releases::root;
 use crate::runner::{CHANGES, Heard, Runner};
 use crate::store::Store;
 use crate::{after, databases, now, shots, web};
@@ -65,6 +66,7 @@ pub enum Told {
     Packages(String, Vec<Entry>),
     Details(Key, Option<Details>),
     Preview(Vec<Change>, Result<Preview, String>),
+    Asking,
     Began(Job),
     Heard(Event),
     Over(Job),
@@ -373,6 +375,9 @@ impl Worker {
     }
 
     fn begin(&mut self, words: &[String], job: Job) {
+        if !root() {
+            (self.tell)(Told::Asking);
+        }
         let work = self.work.clone();
         let started = Runner::start(words, move |heard| {
             let _ = work.send(Work::Heard(heard));

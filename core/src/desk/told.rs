@@ -25,6 +25,7 @@ impl Desk {
             Told::Page(..) | Told::Found(..) | Told::Packages(..) => Vec::new(),
             Told::Details(key, details) => vec![Shows::Details(key, details.unwrap_or_default())],
             Told::Preview(changes, preview) => self.previewed(&changes, preview),
+            Told::Asking => Vec::new(),
             Told::Began(job) => self.began(job),
             Told::Heard(event) => self.heard(event, on),
             Told::Over(job) => self.over(job),
