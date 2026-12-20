@@ -1,0 +1,106 @@
+mod lists;
+mod terminal;
+mod yours;
+
+use std::env;
+use std::process::ExitCode;
+
+use solanum_common::log;
+use solanum_common::words::{self, t};
+
+const USAGE: &str = "usage: solanum-software list [PAGE] [--installed] [--json]
+       solanum-software search WORDS... [--json]
+       solanum-software show THING [--json]
+
+A PAGE is apps, installed, debian, flathub, packages, tools, extras or web. A THING
+is one of Solanum's picks (gimp), a dev tool or an extra (docker, gaming), a Debian
+package or a Flathub app's ID. app:, tool:, extra:, package: or flatpak: before it
+says which one you mean.";
+const OPTIONS: [&str; 3] = ["--json", "--installed", "--help"];
+const REFUSED: u8 = 2;
+
+pub type Done = Result<ExitCode, String>;
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Options {
+    pub json: bool,
+    pub installed: bool,
+}
+
+fn split(all: impl Iterator<Item = String>) -> Result<(Vec<String>, Vec<String>), String> {
+    let (mut words, mut options, mut ended) = (Vec::new(), Vec::new(), false);
+    for arg in all {
+        let arg = match arg.as_str() {
+            "-h" if !ended => "--help".to_string(),
+            _ => arg,
+        };
+        if ended || !arg.starts_with('-') || arg.len() == 1 {
+            words.push(arg);
+        } else if arg == "--" {
+            ended = true;
+        } else if OPTIONS.contains(&arg.as_str()) {
+            options.push(arg);
+        } else {
+            return Err(t("There's no option %s", &[&arg]));
+        }
+    }
+    Ok((words, options))
+}
+
+fn usage() -> ExitCode {
+    eprintln!("{}", t(USAGE, &[]));
+    ExitCode::from(REFUSED)
+}
+
+fn fits(words: &[&str], options: &[String]) -> bool {
+    let told = matches!(words, ["list" | "search" | "show", ..] | [_]);
+    options.iter().all(|option| match option.as_str() {
+        "--json" => told,
+        "--installed" => words.first() == Some(&"list"),
+        _ => false,
+    })
+}
+
+fn act(words: &[&str], options: Options) -> Option<Done> {
+    Some(match words {
+        ["list"] => lists::page("apps", options),
+        ["list", page] => lists::page(page, options),
+        ["search", words @ ..] if !words.is_empty() => lists::search(&words.join(" "), options),
+        ["show", thing] => lists::show(thing, options),
+        _ => return None,
+    })
+}
+
+fn main() -> ExitCode {
+    log::start("solanum-software");
+    words::start("software");
+    terminal::end_with_pipe(true);
+    let (words, options) = match split(env::args().skip(1)) {
+        Ok(split) => split,
+        Err(why) => {
+            eprintln!("solanum-software: {why}");
+            return usage();
+        }
+    };
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let has = |name: &str| options.iter().any(|option| option == name);
+    if has("--help") {
+        println!("{}", t(USAGE, &[]));
+        return ExitCode::SUCCESS;
+    }
+    if !fits(&words, &options) {
+        return usage();
+    }
+    let chosen = Options {
+        json: has("--json"),
+        installed: has("--installed"),
+    };
+    match act(&words, chosen) {
+        Some(Ok(code)) => code,
+        Some(Err(why)) => {
+            eprintln!("solanum-software: {why}");
+            ExitCode::FAILURE
+        }
+        None => usage(),
+    }
+}
