@@ -18,6 +18,7 @@ const SHOWN: Duration = Duration::from_secs(12);
 pub enum Zone {
     Rows,
     Search,
+    Marks,
     Pages,
 }
 
@@ -38,6 +39,7 @@ pub struct Pages {
     pub list: List,
     pub zone: Zone,
     pub typed: String,
+    pub clears: bool,
     pub known: Option<(Key, Details)>,
     pub notice: Option<Notice>,
     pub over: Vec<Over>,
@@ -51,6 +53,7 @@ impl Pages {
             list: List::default(),
             zone: Zone::Rows,
             typed: String::new(),
+            clears: false,
             known: None,
             notice: None,
             over: Vec::new(),
@@ -85,6 +88,7 @@ impl Pages {
             Shows::Job if !self.works() => {
                 self.over.retain(|over| !matches!(over, Over::Answer(..)));
             }
+            Shows::Marks if self.zone == Zone::Marks => self.zone = Zone::Rows,
             Shows::Marks | Shows::Job | Shows::Read | Shows::Shot(..) => {}
             Shows::Form | Shows::Added | Shows::Copy(_) | Shows::Hide => {}
             Shows::Notice(status, text) => self.say(status, text),

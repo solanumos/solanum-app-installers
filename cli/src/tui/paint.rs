@@ -5,6 +5,7 @@ use ratatui::widgets::Paragraph;
 use software_core::items::Entry;
 use software_core::keys::{self, Hint};
 use software_core::pages::Page;
+use software_core::preview::sum;
 use solanum_common::status::Status;
 use solanum_common::words::t;
 
@@ -188,15 +189,38 @@ impl Pages {
             .collect()
     }
 
+    fn marks(&self, width: usize) -> Option<Line<'static>> {
+        let marked = self.desk.marks.all();
+        if marked.is_empty() {
+            return None;
+        }
+        let held = self.zone == Zone::Marks;
+        let button = |text: &str, on: bool| match held && on {
+            true => flip(format!("[ {text} ]")),
+            false => Span::raw(format!("[ {text} ]")),
+        };
+        let run = button(&keys::run(marked.len()), !self.clears);
+        let clear = button(&t("Clear the marks", &[]), self.clears);
+        let room = width.saturating_sub(run.width() + clear.width() + 4);
+        let sum = pad(&sum(marked), room);
+        Some(Line::from(vec![
+            Span::raw(sum),
+            Span::raw("  "),
+            run,
+            Span::raw("  "),
+            clear,
+        ]))
+    }
+
     fn hints(&self) -> Vec<Hint> {
         let marked = self.desk.marks.all().len();
         let searching = self.desk.searching();
         let mut hints = match self.zone {
             Zone::Rows => keys::hints(self.list.current(), marked),
             Zone::Search => vec![("Down", t("results", &[]))],
+            Zone::Marks => vec![("Left Right", t("move", &[])), ("Enter", t("press", &[]))],
             Zone::Pages => vec![("Up Down", t("pages", &[])), ("Enter", t("open", &[]))],
         };
-        hints.retain(|(keys, _)| *keys != "Space");
         if self.zone == Zone::Rows {
             if self.list.current().is_some() {
                 hints.push(("Right", t("more", &[])));
@@ -221,6 +245,7 @@ impl Pages {
         if let Some(notice) = &self.notice {
             lines.extend(noticed(notice, width));
         }
+        lines.extend(self.marks(width));
         lines.extend(hinted(&self.hints(), width));
         lines
     }

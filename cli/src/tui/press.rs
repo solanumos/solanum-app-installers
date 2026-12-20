@@ -48,12 +48,17 @@ impl Pages {
         match self.zone {
             Zone::Rows => self.press_rows(&key),
             Zone::Search => self.press_search(&key),
+            Zone::Marks => self.press_marks(&key),
             Zone::Pages => self.press_pages(&key),
         }
     }
 
     fn tab(&mut self, by: isize) {
-        let zones = [Zone::Rows, Zone::Pages];
+        let marks = !self.desk.marks.all().is_empty();
+        let zones: &[Zone] = match marks {
+            true => &[Zone::Rows, Zone::Marks, Zone::Pages],
+            false => &[Zone::Rows, Zone::Pages],
+        };
         let now = zones.iter().position(|zone| *zone == self.zone);
         let next = (now.unwrap_or(0) as isize + by).rem_euclid(zones.len() as isize);
         self.zone = zones[next as usize];
@@ -68,6 +73,7 @@ impl Pages {
             KeyCode::Home => self.step(isize::MIN),
             KeyCode::End => self.step(isize::MAX),
             KeyCode::Enter => self.act(Desk::enter),
+            KeyCode::Char(' ') => self.act(Desk::mark),
             KeyCode::Delete => self.act(Desk::remove),
             KeyCode::Left => self.zone = Zone::Pages,
             KeyCode::Right => self.open_row(),
@@ -113,6 +119,16 @@ impl Pages {
         }
         if text != self.typed {
             self.find(text);
+        }
+    }
+
+    fn press_marks(&mut self, key: &KeyEvent) {
+        match key.code {
+            KeyCode::Left | KeyCode::Right => self.clears = !self.clears,
+            KeyCode::Up => self.zone = Zone::Rows,
+            KeyCode::Enter | KeyCode::Char(' ') if self.clears => self.act(|desk, _| desk.unmark()),
+            KeyCode::Enter | KeyCode::Char(' ') => self.act(|desk, _| desk.run_marked()),
+            _ => self.press_any(key),
         }
     }
 
