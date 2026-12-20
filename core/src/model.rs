@@ -3,7 +3,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
-use solanum_common::events::Event;
+use solanum_common::events::{Event, Kind as Said};
 use solanum_common::log;
 use solanum_common::words::t;
 
@@ -19,7 +19,7 @@ use crate::preview::Preview;
 use crate::queue::Queue;
 use crate::runner::{CHANGES, Heard, Runner};
 use crate::store::Store;
-use crate::{databases, web};
+use crate::{after, databases, now, web};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Setting {
@@ -193,18 +193,32 @@ impl Worker {
         for work in waiting {
             match work {
                 Work::Ask(ask) => self.asked(ask),
-                Work::Heard(Heard::Event(event)) => {
-                    if let Some(job) = &mut self.job {
-                        job.heard(&event);
-                        (self.tell)(Told::Heard(event));
-                    }
-                }
+                Work::Heard(Heard::Event(event)) => self.heard(event),
                 Work::Heard(Heard::Ended(ending)) => {
                     let mut job = self.job.take().unwrap_or_default();
                     job.ended(ending);
                     self.over(job);
                 }
             }
+        }
+    }
+
+    fn heard(&mut self, event: Event) {
+        let Some(job) = &mut self.job else {
+            return;
+        };
+        job.heard(&event);
+        if matches!(event.kind, Said::Rule | Said::Result) {
+            self.noted();
+        }
+        (self.tell)(Told::Heard(event));
+    }
+
+    fn noted(&self) {
+        let job = self.job.as_ref().filter(|job| !job.pieces.is_empty());
+        let noted = job.map(|job| now::keep(job, self.queue.waiting()));
+        if let Some(Err(error)) = noted {
+            log::warn(format_args!("The queue isn't noted: {error}"));
         }
     }
 
@@ -273,6 +287,7 @@ impl Worker {
         }
         self.queue.add(others);
         (self.tell)(Told::Waiting(self.queue.waiting().to_vec()));
+        self.noted();
         self.next();
     }
 
@@ -307,6 +322,7 @@ impl Worker {
                 *locked(&self.running) = Some(runner);
                 (self.tell)(Told::Began(job.clone()));
                 self.job = Some(job);
+                self.noted();
             }
             Err(error) => {
                 let failed = t(
@@ -320,9 +336,7 @@ impl Worker {
 
     fn over(&mut self, job: Job) {
         *locked(&self.running) = None;
-        if let Err(error) = history::add(&job) {
-            log::warn(format_args!("The job isn't remembered: {error}"));
-        }
+        after::over(&job);
         let left = match job.ok() {
             true => Vec::new(),
             false => self.queue.clear(),

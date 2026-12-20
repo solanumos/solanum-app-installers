@@ -9,7 +9,7 @@ use solanum_common::paths;
 use solanum_common::status::Status;
 
 use crate::change::Change;
-use crate::job::{Job, Piece};
+use crate::job::{Job, Named, Piece};
 
 const MOST: usize = 50;
 const FORMAT: &CStr = c"%Y-%m-%d %H:%M";
@@ -19,6 +19,8 @@ const FORMAT: &CStr = c"%Y-%m-%d %H:%M";
 pub enum Outcome {
     Done,
     Failed,
+    Running,
+    Waiting,
     NotRun,
 }
 
@@ -45,19 +47,30 @@ impl Outcome {
         match self {
             Outcome::Done => Status::Pass,
             Outcome::Failed => Status::Fail,
-            Outcome::NotRun => Status::NotRun,
+            Outcome::Running => Status::Running,
+            Outcome::Waiting | Outcome::NotRun => Status::NotRun,
         }
     }
 }
 
 impl Did {
-    fn of(piece: &Piece) -> Did {
+    pub(crate) fn waits(named: &Named) -> Did {
+        Did {
+            change: named.change.to_string(),
+            name: named.name.clone(),
+            outcome: Outcome::Waiting,
+            why: String::new(),
+        }
+    }
+
+    pub(crate) fn of(piece: &Piece) -> Did {
         Did {
             change: piece.change.to_string(),
             name: piece.name.clone(),
             outcome: match piece.status {
                 Status::Pass => Outcome::Done,
                 Status::Fail => Outcome::Failed,
+                Status::Running => Outcome::Running,
                 _ => Outcome::NotRun,
             },
             why: piece.why().unwrap_or_default().to_string(),

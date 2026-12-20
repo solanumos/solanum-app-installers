@@ -1,3 +1,4 @@
+pub mod after;
 pub mod appstream;
 pub mod catalogue;
 pub mod change;
@@ -12,6 +13,7 @@ pub mod kits;
 pub mod languages;
 pub mod lists;
 pub mod model;
+pub mod now;
 pub mod origins;
 pub mod packages;
 pub mod pages;
