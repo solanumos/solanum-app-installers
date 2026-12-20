@@ -14,6 +14,13 @@ pub struct Preview {
     pub flathub: bool,
 }
 
+pub fn refusal(names: &[String]) -> String {
+    t(
+        "This would remove %s, which the system needs, so nothing changed",
+        &[&listed(names)],
+    )
+}
+
 impl Preview {
     fn install(&mut self, parts: &Parts, wish: &mut Wish) {
         let packages = parts.packages.iter().chain(&parts.support);
@@ -45,12 +52,7 @@ impl Preview {
 
     pub fn refused(&self) -> Option<String> {
         let kept = &self.plan.kept;
-        (!kept.is_empty()).then(|| {
-            t(
-                "This would remove %s, which the system needs, so nothing changed",
-                &[&listed(kept)],
-            )
-        })
+        (!kept.is_empty()).then(|| refusal(kept))
     }
 
     pub fn question(&self) -> Option<String> {
