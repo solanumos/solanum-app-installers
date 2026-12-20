@@ -2,7 +2,9 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use software_core::engine::{DOCKER, Engine, SHIM, SHIM_TEXT, shimmed};
+use software_core::engine::{
+    self, DAEMON, DOCKER, Engine, Ports, SHIM, SHIM_TEXT, daemon, shimmed, with_ports,
+};
 use software_core::follow::Trouble;
 use solanum_common::events::Kind;
 use solanum_common::privilege::Call;
@@ -107,4 +109,53 @@ pub fn switch(call: &Call) -> Done {
         let _held = hold()?;
         choose(Person::of(&call.caller).as_ref(), engine)
     })
+}
+
+fn written(data: &[u8]) -> Result<(), Trouble> {
+    fs::create_dir_all("/etc/docker")
+        .and_then(|()| solanum_common::fs::install(Path::new(DAEMON), data, 0o644))
+        .map_err(|error| Trouble::Failed(t("%s can't be written: %s", &[&DAEMON, &error])))
+}
+
+pub fn keep_ports(ports: Ports) -> Result<(), Trouble> {
+    if engine::ports()? == ports {
+        return Ok(());
+    }
+    let before = fs::read(DAEMON).ok();
+    let settings = with_ports(daemon()?, ports);
+    let text = serde_json::to_string_pretty(&settings).unwrap_or_default();
+    written(format!("{text}\n").as_bytes())?;
+    let running = quiet(20, SYSTEMCTL, &["is-active", "--quiet", "docker.service"]);
+    if !running || quiet(120, SYSTEMCTL, &["restart", "docker.service"]) {
+        return Ok(());
+    }
+    match before {
+        Some(before) => written(&before)?,
+        None => {
+            let _ = fs::remove_file(DAEMON);
+        }
+    }
+    quiet(120, SYSTEMCTL, &["restart", "docker.service"]);
+    let back = "Docker didn't start with that, so its settings are as they were. journalctl -u docker says why";
+    Err(Trouble::Failed(t(back, &[])))
+}
+
+fn open_ports(ports: Ports) -> Result<(), Trouble> {
+    if !Engine::Docker.there() {
+        return Err(Trouble::Failed(t("%s isn't installed", &[&"Docker"])));
+    }
+    let _held = hold()?;
+    keep_ports(ports)?;
+    let now = match ports {
+        Ports::Localhost => "Ports that containers publish reach only this computer",
+        Ports::All => "Ports that containers publish reach every network this computer is on",
+    };
+    say(Kind::Ok, &t(now, &[]));
+    Ok(())
+}
+
+pub fn ports(call: &Call) -> Done {
+    let ports = Ports::named(&call.args[0])
+        .ok_or_else(|| t("Docker's ports open to localhost or all", &[]))?;
+    attempt(|| open_ports(ports))
 }

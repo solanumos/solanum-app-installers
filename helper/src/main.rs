@@ -19,5 +19,13 @@ fn main() -> ExitCode {
                 &[],
             ),
         )
+        .verb("docker-ports", "localhost|all", engine::ports)
+        .describe(
+            &t("Choose who can reach the ports containers publish", &[]),
+            &t(
+                "Choosing who can reach containers' ports needs an administrator",
+                &[],
+            ),
+        )
         .serve()
 }
