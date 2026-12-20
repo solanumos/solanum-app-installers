@@ -138,6 +138,12 @@ fn cared(care: Care, name: &str, tell: &Tell) -> Result<String, String> {
     let database =
         databases::find(name).ok_or_else(|| t("There's no database named %s", &[&name]))?;
     let title = database.title;
+    let busy = match care {
+        Care::Start => "Starting %s",
+        Care::Stop => "Stopping %s",
+        Care::Remove => "Removing %s",
+    };
+    tell(Told::Busy(t(busy, &[&title])));
     let done = match care {
         Care::Start => database
             .start(&|| false, &mut |line| tell(Told::Busy(line.to_string())))
@@ -250,7 +256,8 @@ impl Worker {
             Ask::Run(changes) => return self.run(changes),
             Ask::Set(setting) => return self.set(&setting),
             Ask::AddSite(name, address, icon) => {
-                return self.apart(move |_| {
+                return self.apart(move |tell| {
+                    tell(Told::Busy(t("Adding %s", &[&name])));
                     let icon = Some(icon.as_str()).filter(|icon| !icon.is_empty());
                     let site = web::add(&name, &address, icon);
                     Told::Said(site.map(|site| t("%s is in the launcher", &[&site.name])))
