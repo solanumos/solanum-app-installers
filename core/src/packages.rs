@@ -158,6 +158,19 @@ impl Opened {
     }
 }
 
+pub fn unoffered(names: &[String]) -> Result<Vec<String>, String> {
+    let opened = open()?;
+    let offered = |name: &String| {
+        let found = opened.cache.get(name);
+        found.is_some_and(|package| package.candidate().is_some())
+    };
+    Ok(names
+        .iter()
+        .filter(|name| !offered(name))
+        .cloned()
+        .collect())
+}
+
 impl Packages {
     pub fn read() -> Result<Packages, String> {
         let all = open()?.packages()?;
