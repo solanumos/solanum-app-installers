@@ -56,7 +56,7 @@ fn repository(work: &Work, name: &str) -> Result<(), Trouble> {
 
 pub fn add(call: &Call) -> Done {
     attempt(|| {
-        let work = Work::new(1);
+        let work = Work::new(None, 1);
         let _held = hold()?;
         if let Some(name) = call.args[0].strip_prefix(REPOSITORY) {
             return repository(&work, name);

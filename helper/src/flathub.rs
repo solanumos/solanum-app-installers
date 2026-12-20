@@ -5,12 +5,14 @@ use software_core::flatpak::{FLATHUB, FLATHUB_URL, PROGRAM, flathub_added, perce
 use software_core::follow::Trouble;
 use software_core::sizes::listed;
 use solanum_common::events::Kind;
+use solanum_common::run::Limit;
 use solanum_common::words::t;
 
 use crate::work::{Work, say};
 
 const LIMIT: Duration = Duration::from_secs(2 * 60 * 60);
 const LISTING: Duration = Duration::from_secs(10 * 60);
+const LAYER: &str = "org.freedesktop.Platform.VulkanLayer.MangoHud";
 
 fn flatpak(work: &Work, args: &[&str], limit: Duration, failed: &str) -> Result<(), Trouble> {
     let mut command = Command::new(PROGRAM);
@@ -85,4 +87,24 @@ pub fn remove(work: &Work, ids: &[String]) -> Result<(), Trouble> {
     let mut args = vec!["uninstall", "--system", "-y", "--app"];
     args.extend(ids.iter().map(String::as_str));
     flatpak(work, &args, LIMIT, &t("%s isn't removed", &[&names]))
+}
+
+fn branch(id: &str) -> Option<String> {
+    let args = ["info", "--system", "--show-runtime", id];
+    let output = Limit::secs(60).english().capture(PROGRAM, &args).ok()?;
+    let text = output.text();
+    let branch = text.trim().rsplit('/').next()?;
+    (output.ok() && !branch.is_empty()).then(|| branch.to_string())
+}
+
+pub fn overlay(work: &Work, id: &str) -> Result<(), Trouble> {
+    say(Kind::Busy, &t("Adding MangoHud to Steam", &[]));
+    let failed = t("MangoHud isn't in Steam", &[]);
+    let Some(branch) = branch(id) else {
+        let why = t("flatpak doesn't say which runtime it uses", &[]);
+        return Err(Trouble::Failed(format!("{failed}: {why}")));
+    };
+    let layer = format!("{LAYER}//{branch}");
+    let args = ["install", "--system", "-y", "--runtime", FLATHUB, &layer];
+    flatpak(work, &args, LIMIT, &failed)
 }

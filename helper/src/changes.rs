@@ -13,6 +13,7 @@ use solanum_common::privilege::{Call, FAILED, REFUSED};
 use solanum_common::words::t;
 
 use crate::packages::{self, Versions};
+use crate::person::Person;
 use crate::work::{Done, STOPPED, Work, agreed, apt_free, ending, hold, say};
 use crate::{apply, sources, vendors};
 
@@ -196,6 +197,7 @@ fn each(work: &Work, all: &[Asked]) -> Done {
 
 pub fn run(call: &Call) -> Done {
     stop::listen();
+    let person = Person::of(&call.caller);
     let all = match asked(call) {
         Ok(all) => all,
         Err(why) => {
@@ -203,7 +205,7 @@ pub fn run(call: &Call) -> Done {
             return Err(ending(REFUSED).into());
         }
     };
-    let work = Work::new(all.len());
+    let work = Work::new(person, all.len());
     let ready = ready(&work, &all);
     let done = match &ready {
         Ok(_) => each(&work, &all),

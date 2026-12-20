@@ -14,6 +14,8 @@ use solanum_common::lock::{self, Busy, Held};
 use solanum_common::run::Limit;
 use solanum_common::words::t;
 
+use crate::person::Person;
+
 pub type Done = Result<(), Box<dyn Error>>;
 
 pub const STOPPED: i32 = 130;
@@ -23,6 +25,7 @@ const WAITING: Duration = Duration::from_secs(10 * 60);
 const PAUSE: Duration = Duration::from_secs(2);
 
 pub struct Work {
+    pub person: Option<Person>,
     changes: u64,
     at: Cell<u64>,
     share: Cell<(u64, u64)>,
@@ -124,8 +127,9 @@ pub fn agreed(question: &str) -> bool {
 }
 
 impl Work {
-    pub fn new(changes: usize) -> Work {
+    pub fn new(person: Option<Person>, changes: usize) -> Work {
         Work {
+            person,
             changes: changes.max(1) as u64,
             at: Cell::new(0),
             share: Cell::new((0, WHOLE)),
