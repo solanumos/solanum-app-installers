@@ -1,18 +1,16 @@
-use std::env;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::Command;
 
+use software_core::web;
 use solanum_common::words::t;
 
 use crate::{Done, Options, lists, queue};
 
 const WINDOW: &str = "/usr/bin/solanum-software-gtk";
-const DISPLAYS: [&str; 2] = ["WAYLAND_DISPLAY", "DISPLAY"];
 
 pub fn there() -> bool {
-    let display = DISPLAYS.iter().any(|name| env::var_os(name).is_some());
-    display && Path::new(WINDOW).exists()
+    web::desktop() && Path::new(WINDOW).exists()
 }
 
 pub fn start(words: &[&str]) -> Done {

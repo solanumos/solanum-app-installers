@@ -298,6 +298,11 @@ impl Worker {
                     Told::Said(site.map(|site| t("%s is in the launcher", &[&site.name])))
                 });
             }
+            Ask::OpenSite(_) if !web::desktop() => {
+                let none =
+                    "A web app opens in a browser, which needs the desktop. Log in to it first";
+                Told::Said(Err(t(none, &[])))
+            }
             Ask::OpenSite(slug) => match run::detach(PROGRAM, &["web", "open", &slug]) {
                 Ok(()) => return,
                 Err(error) => Told::Said(Err(t("%s didn't start: %s", &[&PROGRAM, &error]))),

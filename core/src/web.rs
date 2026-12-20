@@ -23,6 +23,7 @@ const BROWSERS: [&str; 5] = [
     "google-chrome",
     "microsoft-edge",
 ];
+const DISPLAYS: [&str; 2] = ["WAYLAND_DISPLAY", "DISPLAY"];
 const PICTURES: [&[u8]; 8] = [
     b"\x00\x00\x01\x00",
     b"\x89PNG",
@@ -114,6 +115,11 @@ fn check(name: &str, address: &str) -> Result<(), String> {
             &[&address],
         )),
     }
+}
+
+pub fn desktop() -> bool {
+    let set = |name: &&str| std::env::var_os(name).is_some();
+    DISPLAYS.iter().any(set)
 }
 
 pub fn browser() -> Option<&'static str> {
