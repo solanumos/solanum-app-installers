@@ -19,12 +19,12 @@ impl Window {
         match told {
             Told::Read(problem) => self.read(problem),
             Told::Page(page, entries) => {
-                if page == self.page.get() && self.frame.query().is_empty() {
+                if self.desk.borrow().on(page) {
                     self.fill(entries);
                 }
             }
             Told::Found(text, entries) | Told::Packages(text, entries) => {
-                if text == self.frame.query() {
+                if text == self.desk.borrow().query {
                     self.fill(entries);
                 }
             }
@@ -34,12 +34,12 @@ impl Window {
             Told::Heard(event) => self.heard(&event),
             Told::Over(job) => self.over(job),
             Told::Waiting(waiting) => {
-                self.waiting.replace(waiting);
+                self.desk.borrow_mut().waiting = waiting;
                 self.went_on();
             }
             Told::NotRun(left) => self.not_run(&left),
             Told::Past(past) => {
-                self.past.replace(past);
+                self.desk.borrow_mut().past = past;
                 self.went_on();
             }
             Told::Busy(text) => self.notice.say(Status::Running, &text),
@@ -49,7 +49,7 @@ impl Window {
     }
 
     fn read(self: &Rc<Self>, problem: Option<String>) {
-        self.ready.set(true);
+        self.desk.borrow_mut().ready = true;
         if let Some(problem) = problem {
             self.notice.say(Status::Fail, &problem);
         }
@@ -70,25 +70,21 @@ impl Window {
     }
 
     fn went_on(self: &Rc<Self>) {
-        let job = self.job.borrow().clone();
-        self.running.show(job.as_ref());
-        let word = match &job {
-            Some(job) if job.over() => String::new(),
-            Some(job) if job.pieces.len() > 1 => job.turn(),
-            Some(_) => t("Working", &[]),
-            None => String::new(),
+        let went = {
+            let desk = self.desk.borrow();
+            self.running.show(desk.job.as_ref());
+            self.frame.word(Page::Running, &desk.word());
+            desk.on(Page::Running).then(|| desk.went())
         };
-        self.frame.word(Page::Running, &word);
-        if self.page.get() == Page::Running && self.frame.query().is_empty() {
-            self.fill(self.went());
-        } else {
-            self.running.root.set_visible(false);
+        match went {
+            Some(entries) => self.fill(entries),
+            None => self.running.root.set_visible(false),
         }
     }
 
     fn began(self: &Rc<Self>, job: Job) {
         let queued = !job.pieces.is_empty();
-        self.job.replace(Some(job));
+        self.desk.borrow_mut().job = Some(job);
         self.went_on();
         if self.going.take() && queued {
             self.show(Page::Running);
@@ -98,11 +94,10 @@ impl Window {
     }
 
     fn saying(&self) {
-        let job = self.job.borrow();
-        let job = job
-            .as_ref()
-            .filter(|job| job.pieces.is_empty() && !job.over());
-        if let Some(job) = job.filter(|_| self.page.get() != Page::Running) {
+        let desk = self.desk.borrow();
+        let job = desk.job.as_ref();
+        let job = job.filter(|job| job.pieces.is_empty() && !job.over());
+        if let Some(job) = job.filter(|_| desk.page != Page::Running) {
             self.notice.say(Status::Running, &job.doing());
         }
     }
@@ -111,7 +106,8 @@ impl Window {
         if event.kind == Kind::Choose {
             return self.question(event);
         }
-        if let Some(job) = self.job.borrow_mut().as_mut() {
+        let page = self.desk.borrow().page;
+        if let Some(job) = self.desk.borrow_mut().job.as_mut() {
             let before = job.token();
             let followed = match (self.list.current(), &before) {
                 (Some(entry), Some(token)) => entry.named(token),
@@ -119,15 +115,15 @@ impl Window {
             };
             job.heard(event);
             let after = job.token().filter(|_| followed && event.kind == Kind::Rule);
-            if after.is_some() && self.page.get() == Page::Running {
+            if after.is_some() && page == Page::Running {
                 self.aim.replace(after);
             }
         }
         match event.kind {
             Kind::Rule | Kind::Result | Kind::Fail | Kind::Note => self.went_on(),
-            _ => self.running.show(self.job.borrow().as_ref()),
+            _ => self.running.show(self.desk.borrow().job.as_ref()),
         }
-        if self.page.get() != Page::Running {
+        if !self.desk.borrow().on(Page::Running) {
             self.running.root.set_visible(false);
         }
         self.saying();
@@ -141,28 +137,29 @@ impl Window {
             false => go.filter(|_| agreed),
         };
         if let Some(answer) = known {
-            return self.model.answer(answer);
+            return self.desk.borrow().model.answer(answer);
         }
         let window = self.clone();
         ask::answer(&self.window, event, move |answer| {
-            window.model.answer(&answer);
+            window.desk.borrow().model.answer(&answer);
         });
     }
 
     fn over(self: &Rc<Self>, job: Job) {
         let (status, summary) = job.summary();
-        if job.pieces.is_empty() || self.page.get() != Page::Running {
+        let page = self.desk.borrow().page;
+        if job.pieces.is_empty() || page != Page::Running {
             self.notice.say(status, &summary);
         }
-        if self.waiting.borrow().is_empty() {
+        if self.desk.borrow().waiting.is_empty() {
             self.agreed.borrow_mut().clear();
         }
         let failed = |piece: &&Piece| piece.status == Status::Fail;
         let failed = job.pieces.iter().find(failed);
-        if let Some(piece) = failed.filter(|_| self.page.get() == Page::Running) {
+        if let Some(piece) = failed.filter(|_| page == Page::Running) {
             self.aim.replace(Some(piece.change.to_string()));
         }
-        self.job.replace(Some(job));
+        self.desk.borrow_mut().job = Some(job);
         self.went_on();
         self.close_when_done();
     }

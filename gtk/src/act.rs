@@ -2,6 +2,7 @@ use std::rc::Rc;
 
 use software_core::actions::{Action, Does};
 use software_core::change::Change;
+use software_core::desk::Desk;
 use software_core::items::Entry;
 use software_core::job::Named;
 use software_core::lists::View;
@@ -21,18 +22,23 @@ fn tokens(changes: &[Named]) -> Vec<Change> {
 }
 
 impl Window {
+    pub fn ask_model(&self, ask: Ask) {
+        self.desk.borrow().model.ask(ask);
+    }
+
     pub fn looked(self: &Rc<Self>) {
         let entry = self.list.current().filter(Entry::chosen);
         let marked = match &entry {
             Some(Entry::Item(item)) => {
-                self.model.ask(Ask::Details(item.key.clone()));
+                self.ask_model(Ask::Details(item.key.clone()));
                 self.marks.borrow().of(&item.key)
             }
             _ => None,
         };
         self.pane.show(entry.as_ref(), marked);
         let mut actions = entry.as_ref().map(Entry::actions).unwrap_or_default();
-        if self.job.borrow().as_ref().is_some_and(|job| job.stopping) {
+        let stopping = |desk: &Desk| desk.job.as_ref().is_some_and(|job| job.stopping);
+        if stopping(&self.desk.borrow()) {
             actions.retain(|action| action.does != Does::Stop);
         }
         let window = Rc::downgrade(self);
@@ -85,21 +91,22 @@ impl Window {
     }
 
     fn does(self: &Rc<Self>, does: Does) {
+        let view = self.desk.borrow().view;
         match does {
             Does::Change(named) => self.preview(vec![named]),
-            Does::Set(setting) => self.model.ask(Ask::Set(setting)),
+            Does::Set(setting) => self.ask_model(Ask::Set(setting)),
             Does::OnlyInstalled(only_installed) => self.look_by(View {
                 only_installed,
-                ..self.view.get()
+                ..view
             }),
             Does::LargestFirst(largest_first) => self.look_by(View {
                 largest_first,
-                ..self.view.get()
+                ..view
             }),
             Does::AddSite => self.open_form(),
-            Does::OpenSite(slug) => self.model.ask(Ask::OpenSite(slug)),
-            Does::RemoveSite(name) => self.model.ask(Ask::RemoveSite(name)),
-            Does::Database(care, name) => self.model.ask(Ask::Database(care, name)),
+            Does::OpenSite(slug) => self.ask_model(Ask::OpenSite(slug)),
+            Does::RemoveSite(name) => self.ask_model(Ask::RemoveSite(name)),
+            Does::Database(care, name) => self.ask_model(Ask::Database(care, name)),
             Does::Copy(text) => {
                 self.window.clipboard().set_text(&text);
                 self.notice
@@ -110,7 +117,7 @@ impl Window {
     }
 
     fn look_by(self: &Rc<Self>, view: View) {
-        self.view.set(view);
+        self.desk.borrow_mut().view = view;
         self.load();
     }
 
@@ -124,7 +131,7 @@ impl Window {
             return self.close_form();
         };
         self.adding.replace(Some(name.clone()));
-        self.model.ask(Ask::AddSite(name, address, icon));
+        self.ask_model(Ask::AddSite(name, address, icon));
     }
 
     pub fn mark(self: &Rc<Self>) {
@@ -171,7 +178,7 @@ impl Window {
         }
         let tokens = tokens(&changes);
         self.asked.replace(changes);
-        self.model.ask(Ask::Preview(tokens));
+        self.ask_model(Ask::Preview(tokens));
         let looking = t("Looking at what that brings and takes", &[]);
         self.notice.say(Status::Running, &looking);
     }
@@ -206,25 +213,28 @@ impl Window {
         self.agreed.borrow_mut().extend(risk);
         self.marks.borrow_mut().forget(&changes);
         self.marked();
-        self.going.set(!self.model.working());
+        self.going.set(!self.desk.borrow().model.working());
         if !self.going.get() {
             let added = t("Added to the queue: %s", &[&sum(&changes)]);
             self.notice.say(Status::NotRun, &added);
         }
-        self.model.ask(Ask::Run(changes));
+        self.ask_model(Ask::Run(changes));
     }
 
     pub fn stop(self: &Rc<Self>) {
-        if let Some(job) = self.job.borrow_mut().as_mut().filter(|job| !job.over()) {
-            job.stopping = true;
-            self.model.stop();
+        {
+            let desk = &mut *self.desk.borrow_mut();
+            if let Some(job) = desk.job.as_mut().filter(|job| !job.over()) {
+                job.stopping = true;
+                desk.model.stop();
+            }
         }
-        self.running.show(self.job.borrow().as_ref());
+        self.running.show(self.desk.borrow().job.as_ref());
         self.looked();
     }
 
     pub fn stays(self: &Rc<Self>) -> bool {
-        if !self.model.working() {
+        if !self.desk.borrow().model.working() {
             return false;
         }
         if self.leaving.get() {
@@ -251,7 +261,7 @@ impl Window {
     }
 
     pub fn close_when_done(&self) {
-        if self.leaving.get() && !self.model.working() {
+        if self.leaving.get() && !self.desk.borrow().model.working() {
             self.window.destroy();
         }
     }

@@ -2,12 +2,11 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use software_core::history::{self, Past};
+use software_core::desk::Desk;
 use software_core::items::Entry;
-use software_core::job::{Job, Named};
+use software_core::job::Named;
 use software_core::keys;
-use software_core::lists::View;
-use software_core::model::{Ask, Model};
+use software_core::model::Ask;
 use software_core::pages::Page;
 use software_core::queue::Marks;
 use solanum_common::log;
@@ -39,20 +38,14 @@ pub struct Window {
     pub form: Rc<Form>,
     pub notice: Notice,
     pub tray: Tray,
-    pub model: Model,
+    pub desk: RefCell<Desk>,
     pub marks: Rc<RefCell<Marks>>,
-    pub page: Cell<Page>,
-    pub view: Cell<View>,
-    pub ready: Cell<bool>,
     pub aim: RefCell<Option<String>>,
     pub adding: RefCell<Option<String>>,
     places: RefCell<HashMap<Page, Entry>>,
     shown: RefCell<(Option<Page>, String)>,
     pub asked: RefCell<Vec<Named>>,
     pub agreed: RefCell<Vec<String>>,
-    pub job: RefCell<Option<Job>>,
-    pub waiting: RefCell<Vec<Named>>,
-    pub past: RefCell<Vec<Past>>,
     pub going: Cell<bool>,
     entering: Cell<bool>,
     pub leaving: Cell<bool>,
@@ -61,14 +54,14 @@ pub struct Window {
 
 impl Window {
     pub fn open(app: &gtk::Application) -> Option<Rc<Window>> {
-        let model = Model::start(|told| {
+        let desk = Desk::open(|told| {
             glib::idle_add_once(move || {
                 if let Some(window) = crate::open() {
                     window.told(told);
                 }
             });
         });
-        let model = model
+        let desk = desk
             .map_err(|error| log::warn(format_args!("the model can't start: {error}")))
             .ok()?;
         let window = gtk::ApplicationWindow::new(app);
@@ -86,20 +79,14 @@ impl Window {
             form: Form::new(),
             notice: Notice::new(),
             tray: Tray::new(),
-            model,
+            desk: RefCell::new(desk),
             marks,
-            page: Cell::new(Page::Apps),
-            view: Cell::default(),
-            ready: Cell::new(false),
             aim: RefCell::default(),
             adding: RefCell::default(),
             places: RefCell::default(),
             shown: RefCell::default(),
             asked: RefCell::default(),
             agreed: RefCell::default(),
-            job: RefCell::default(),
-            waiting: RefCell::default(),
-            past: RefCell::default(),
             going: Cell::new(false),
             entering: Cell::new(true),
             leaving: Cell::new(false),
@@ -109,7 +96,6 @@ impl Window {
         window.listen();
         window.watch();
         window.load();
-        window.model.ask(Ask::Read);
         Some(window)
     }
 
@@ -155,7 +141,7 @@ impl Window {
         let window = Rc::downgrade(self);
         self.pane.shot.on_want(move |url| {
             if let Some(window) = window.upgrade() {
-                window.model.ask(Ask::Shot(url));
+                window.ask_model(Ask::Shot(url));
             }
         });
         let window = Rc::downgrade(self);
@@ -285,7 +271,7 @@ impl Window {
         if self.form.root.is_visible() {
             self.add_site(None);
         } else if !self.frame.query().is_empty() {
-            self.frame.clear();
+            self.clear();
             self.load();
             self.enter();
         } else {
@@ -296,7 +282,10 @@ impl Window {
     fn moved(self: &Rc<Self>, moved: Moved) {
         match moved {
             Moved::Page(page) => self.show(page),
-            Moved::Searched => self.load(),
+            Moved::Searched => {
+                self.desk.borrow_mut().query = self.frame.query();
+                self.load();
+            }
             Moved::Enter => self.enter(),
             Moved::Leave => self.leave(),
         }
@@ -304,12 +293,17 @@ impl Window {
 
     pub fn show(self: &Rc<Self>, page: Page) {
         self.remember();
-        self.page.set(page);
+        self.desk.borrow_mut().page = page;
         self.form.close();
         self.middle.set_visible(true);
         self.frame.select(Some(page));
-        self.frame.clear();
+        self.clear();
         self.load();
+    }
+
+    fn clear(&self) {
+        self.frame.clear();
+        self.desk.borrow_mut().query.clear();
     }
 
     fn remember(&self) {
@@ -344,49 +338,25 @@ impl Window {
     }
 
     pub fn load(self: &Rc<Self>) {
-        let (page, query) = (self.page.get(), self.frame.query());
-        let searching = !query.is_empty();
-        self.running
-            .root
-            .set_visible(page == Page::Running && !searching && self.job.borrow().is_some());
-        self.frame.select(Some(page).filter(|_| !searching));
-        match searching {
-            true => self.head_search(&query),
-            false => self.frame.head(&page.label(), &page.help()),
+        let desk = self.desk.borrow();
+        let works = desk.on(Page::Running) && desk.job.is_some();
+        self.running.root.set_visible(works);
+        let page = Some(desk.page).filter(|_| !desk.searching());
+        self.frame.select(page);
+        let (title, help) = desk.head();
+        self.frame.head(&title, &help);
+        let entries = desk.load();
+        drop(desk);
+        if let Some(entries) = entries {
+            self.fill(entries);
         }
-        if !self.ready.get() && (page != Page::Running || searching) {
-            let reading = t("Reading the apps and packages", &[]);
-            return self.fill(vec![Entry::note(&reading)]);
-        }
-        match (searching, page) {
-            (true, Page::Packages) => {
-                let only = self.view.get().only_installed;
-                self.model.ask(Ask::Packages(query, only));
-            }
-            (true, _) => self.model.ask(Ask::Search(query)),
-            (false, Page::Running) => self.fill(self.went()),
-            (false, _) => self.model.ask(Ask::Page(page, self.view.get())),
-        }
-    }
-
-    fn head_search(&self, query: &str) {
-        let (title, help) = match self.page.get() {
-            Page::Packages => ("Packages matching %s", "The best matches, at most 200"),
-            _ => (
-                "Matching %s",
-                "Apps first, then Flathub, then Debian packages, at most 200 of each",
-            ),
-        };
-        self.frame.head(&t(title, &[&query]), &t(help, &[]));
-    }
-
-    pub fn went(&self) -> Vec<Entry> {
-        let job = self.job.borrow();
-        history::entries(job.as_ref(), &self.waiting.borrow(), &self.past.borrow())
     }
 
     pub fn fill(self: &Rc<Self>, entries: Vec<Entry>) {
-        let (page, query) = (self.page.get(), self.frame.query());
+        let (page, query, ready) = {
+            let desk = self.desk.borrow();
+            (desk.page, desk.query.clone(), desk.ready)
+        };
         let searching = !query.is_empty();
         let now = (Some(page), query);
         let again = self.shown.replace(now.clone()) == now;
@@ -411,7 +381,7 @@ impl Window {
             false => page.label(),
         };
         self.list.name(&label);
-        if self.ready.get() {
+        if ready {
             self.aim.take();
         }
     }
@@ -419,7 +389,7 @@ impl Window {
     pub fn hint(&self) {
         let entry = self.list.current();
         let marked = self.marks.borrow().all().len();
-        let searching = !self.frame.query().is_empty();
+        let searching = self.desk.borrow().searching();
         let mut pairs: Vec<keys::Hint> = match () {
             _ if self.form.root.is_visible() => vec![("Enter", t("add it", &[]))],
             _ if self.frame.listing() => {

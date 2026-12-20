@@ -139,7 +139,7 @@ fn main() -> glib::ExitCode {
     app.connect_command_line(|app, line| show(app, &place(line.arguments()).unwrap_or_default()));
     app.connect_shutdown(|_| {
         if let Some(window) = OPEN.with(|open| open.take()) {
-            window.model.end();
+            window.desk.borrow().model.end();
         }
     });
     app.run()
