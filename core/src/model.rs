@@ -1,4 +1,5 @@
 use std::io;
+use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
@@ -19,7 +20,7 @@ use crate::preview::Preview;
 use crate::queue::Queue;
 use crate::runner::{CHANGES, Heard, Runner};
 use crate::store::Store;
-use crate::{after, databases, now, web};
+use crate::{after, databases, now, shots, web};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Setting {
@@ -49,6 +50,7 @@ pub enum Ask {
     AddSite(String, String, String),
     RemoveSite(String),
     Database(Care, String),
+    Shot(String),
 }
 
 #[derive(Clone, Debug)]
@@ -67,6 +69,7 @@ pub enum Told {
     Past(Vec<Past>),
     Busy(String),
     Said(Result<String, String>),
+    Shot(String, Result<PathBuf, String>),
 }
 
 enum Work {
@@ -246,25 +249,31 @@ impl Worker {
             Ask::AddSite(name, address, icon) => {
                 return self.apart(move |_| {
                     let icon = Some(icon.as_str()).filter(|icon| !icon.is_empty());
-                    let site = web::add(&name, &address, icon)?;
-                    Ok(t("%s is in the launcher", &[&site.name]))
+                    let site = web::add(&name, &address, icon);
+                    Told::Said(site.map(|site| t("%s is in the launcher", &[&site.name])))
                 });
             }
             Ask::RemoveSite(name) => {
                 Told::Said(web::remove(&name).map(|site| t("%s is removed", &[&site.name])))
             }
             Ask::Database(care, name) => {
-                return self.apart(move |tell| cared(care, &name, tell));
+                return self.apart(move |tell| Told::Said(cared(care, &name, tell)));
+            }
+            Ask::Shot(url) => {
+                return self.apart(move |_| {
+                    let shot = shots::fetch(&url);
+                    Told::Shot(url, shot)
+                });
             }
         };
         (self.tell)(told);
     }
 
-    fn apart(&self, work: impl FnOnce(&Tell) -> Result<String, String> + Send + 'static) {
+    fn apart(&self, work: impl FnOnce(&Tell) -> Told + Send + 'static) {
         let tell = Arc::clone(&self.tell);
         let spawned = thread::Builder::new().spawn(move || {
-            let said = work(&tell);
-            tell(Told::Said(said));
+            let told = work(&tell);
+            tell(told);
         });
         if let Err(error) = spawned {
             (self.tell)(Told::Said(Err(error.to_string())));
@@ -280,7 +289,10 @@ impl Worker {
             match app.filter(|app| matches!(app.source, Source::Web(_))) {
                 Some(app) => {
                     let (app, act) = (app.clone(), named.change.act);
-                    self.apart(move |_| site(&app, act).unwrap_or_else(|| Ok(String::new())));
+                    self.apart(move |_| {
+                        let said = site(&app, act);
+                        Told::Said(said.unwrap_or_else(|| Ok(String::new())))
+                    });
                 }
                 None => others.push(named),
             }

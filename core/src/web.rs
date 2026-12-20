@@ -155,8 +155,8 @@ pub fn sites() -> Vec<Site> {
     sites
 }
 
-fn picture(path: &Path) -> bool {
-    let fits = fs::metadata(path).is_ok_and(|info| info.is_file() && info.len() <= BIGGEST);
+pub(crate) fn picture(path: &Path, most: u64) -> bool {
+    let fits = fs::metadata(path).is_ok_and(|info| info.is_file() && info.len() <= most);
     fits && fs::read(path).is_ok_and(|data| PICTURES.iter().any(|start| data.starts_with(start)))
 }
 
@@ -174,11 +174,11 @@ fn favicon(slug: &str, address: &str) -> io::Result<Option<PathBuf>> {
     let fetched = download(&url, &part, None, PATIENCE, &|| false, &mut |_| {});
     if let Err(why) = fetched {
         log::info(format_args!("{url} has no icon: {why}"));
-    } else if picture(&part) {
+    } else if picture(&part, BIGGEST) {
         fs::rename(&part, &file)?;
     }
     let _ = fs::remove_file(&part);
-    Ok(picture(&file).then_some(file))
+    Ok(picture(&file, BIGGEST).then_some(file))
 }
 
 fn icon(slug: &str, address: &str, given: Option<&str>) -> Result<String, String> {

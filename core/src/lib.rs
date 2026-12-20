@@ -27,6 +27,7 @@ pub mod queue;
 pub mod releases;
 pub mod runner;
 pub mod search;
+pub mod shots;
 pub mod sizes;
 pub mod stop;
 pub mod store;
