@@ -20,7 +20,7 @@ use software_core::vendors::NAME;
 use solanum_common::privilege::Helper;
 use solanum_common::words::{self, t};
 
-const PATTERN: &str = "(?:install|remove):(?:(?:app|extra):[a-z0-9][a-z0-9-]{0,39}|tool:(?:docker|podman|kubernetes|mise|mise-[a-z]+|rust|go|python|vscode|vscodium|toolbox)|package:[a-z0-9](?:[a-z0-9+.-]{0,98}[a-z0-9+.])?|flatpak:[A-Za-z_][A-Za-z0-9_-]{0,63}(?:\\.[A-Za-z_][A-Za-z0-9_-]{0,63}){2,7})";
+const PATTERN: &str = "(?:install|remove):(?:(?:app|extra):[a-z0-9][a-z0-9-]{0,39}|tool:(?:docker|podman|kubernetes|mise|mise-[a-z]+|rust|go|python|neovim|vscode|vscodium|toolbox)|tool:(?:docker|podman|kubernetes|mise|mise-[a-z]+|rust|go|python|vscode|vscodium|toolbox)|package:[a-z0-9](?:[a-z0-9+.-]{0,98}[a-z0-9+.])?|flatpak:[A-Za-z_][A-Za-z0-9_-]{0,63}(?:\\.[A-Za-z_][A-Za-z0-9_-]{0,63}){2,7})";
 const LONGEST: Duration = Duration::from_secs(24 * 60 * 60);
 
 fn main() -> ExitCode {

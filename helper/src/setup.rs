@@ -131,6 +131,7 @@ fn own<'a>(work: &'a Work, kit: &'static Kit) -> Vec<Step<'a>> {
     }
     match kit.id {
         "rust" => vec![Box::new(move || yours::rust(work, person))],
+        "neovim" => vec![Box::new(move || yours::lazyvim(work, person))],
         "distrobox" => vec![Box::new(move || {
             ranges(person);
             Ok(())
@@ -144,6 +145,7 @@ pub fn steps<'a>(work: &'a Work, kit: &'static Kit) -> Vec<Step<'a>> {
         "docker" => vec![Box::new(|| docker(work))],
         "podman" => vec![Box::new(|| podman(work))],
         "kubernetes" => vec![Box::new(|| placed::kind(work))],
+        "neovim" => vec![Box::new(|| placed::neovim(work))],
         "toolbox" => vec![Box::new(|| placed::toolbox(work))],
         "gaming" => vec![Box::new(|| mangohud(work))],
         _ => Vec::new(),
@@ -167,6 +169,7 @@ pub fn stays(kit: &Kit) -> Option<&'static str> {
         "podman" => "Your containers and images stay in ~/.local/share/containers",
         "mise" => "The languages mise installed stay in ~/.local/share/mise",
         "rust" => "Your toolchains stay in ~/.rustup and ~/.cargo",
+        "neovim" => "Your Neovim config stays in ~/.config/nvim",
         "toolbox" => "The IDEs Toolbox installed stay in ~/.local/share/JetBrains",
         _ => return None,
     })

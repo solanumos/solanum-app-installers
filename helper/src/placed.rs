@@ -5,7 +5,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use software_core::follow::Trouble;
-use software_core::kits::{KIND, Kit, TOOLBOX};
+use software_core::kits::{KIND, Kit, NVIM, NVIM_AT, TOOLBOX};
 use software_core::releases::Release;
 use solanum_common::events::Kind;
 use solanum_common::words::t;
@@ -113,8 +113,17 @@ fn listed(name: &str, text: &[u8]) -> Result<(), Trouble> {
         .map_err(unwritten(&path))
 }
 
+fn neovim_folder() -> Option<PathBuf> {
+    let target = fs::read_link(NVIM).ok()?;
+    let folder = target.to_str()?.strip_suffix("/bin/nvim")?;
+    let version = folder.strip_prefix(NVIM_AT)?;
+    let ours = !version.is_empty() && !version.contains('/');
+    ours.then(|| PathBuf::from(folder))
+}
+
 pub fn taken(kit: &Kit) -> Option<String> {
     let path = match kit.id {
+        "neovim" if fs::symlink_metadata(NVIM).is_ok() && neovim_folder().is_none() => NVIM,
         "toolbox" if Path::new(TOOLBOX).exists() && placed("toolbox").is_none() => TOOLBOX,
         _ => return None,
     };
@@ -144,6 +153,25 @@ pub fn kind(work: &Work) -> Result<(), Trouble> {
     Ok(())
 }
 
+pub fn neovim(work: &Work) -> Result<(), Trouble> {
+    let release = pinned::release("neovim")?;
+    let version = release.version.trim_start_matches('v');
+    let folder = PathBuf::from(format!("{NVIM_AT}{version}"));
+    let before = neovim_folder();
+    let program = folder.join("bin/nvim");
+    if !program.is_file() {
+        unpacked(work, &release, &folder)?;
+    }
+    linked(&program, NVIM)?;
+    if let Ok(text) = fs::read(folder.join("share/applications/nvim.desktop")) {
+        listed("nvim", &text)?;
+    }
+    if let Some(old) = before.filter(|old| *old != folder) {
+        clear(&old).map_err(unwritten(&old))?;
+    }
+    Ok(())
+}
+
 pub fn toolbox(work: &Work) -> Result<(), Trouble> {
     let release = pinned::release("toolbox")?;
     let program = Path::new(TOOLBOX).join(TOOLBOX_PROGRAM);
@@ -159,6 +187,9 @@ pub fn toolbox(work: &Work) -> Result<(), Trouble> {
 pub fn remove(kit: &Kit) -> Result<bool, Trouble> {
     let mut gone: Vec<PathBuf> = match kit.id {
         "kubernetes" if placed("kind").is_some() => vec![KIND.into()],
+        "neovim" => neovim_folder()
+            .map(|folder| vec![NVIM.into(), folder, entry("nvim")])
+            .unwrap_or_default(),
         "toolbox" if placed("toolbox").is_some() => {
             let link = PathBuf::from(TOOLBOX_LINK);
             vec![link, TOOLBOX.into(), entry("jetbrains-toolbox")]

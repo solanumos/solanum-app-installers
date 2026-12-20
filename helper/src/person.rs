@@ -35,6 +35,10 @@ impl Person {
         })
     }
 
+    pub fn path(&self, rest: &str) -> PathBuf {
+        self.home.join(rest)
+    }
+
     pub fn bus(&self) -> Option<PathBuf> {
         let bus = Path::new("/run/user")
             .join(self.uid.to_string())
