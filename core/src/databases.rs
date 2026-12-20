@@ -37,6 +37,7 @@ pub struct Listed {
     pub title: String,
     pub port: u16,
     pub running: bool,
+    pub kept: bool,
     #[serde(skip)]
     pub address: Option<String>,
 }
@@ -240,13 +241,16 @@ pub fn list() -> Vec<Listed> {
     ALL.into_iter()
         .map(|database| {
             let running = running.lines().any(|name| name == database.container());
-            let address = database.saved().filter(|_| running);
+            let saved = database.saved();
             Listed {
                 name: database.name.to_string(),
                 title: database.title.to_string(),
                 port: database.port,
                 running,
-                address: address.map(|password| database.address.replace("%s", &password)),
+                kept: saved.is_some(),
+                address: saved
+                    .filter(|_| running)
+                    .map(|password| database.address.replace("%s", &password)),
             }
         })
         .collect()
