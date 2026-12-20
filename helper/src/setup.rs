@@ -1,5 +1,7 @@
 use std::fs;
+use std::path::Path;
 
+use software_core::engine::{DAEMON, Engine, Ports, in_use};
 use software_core::follow::Trouble;
 use software_core::kits::{Kit, STEAM};
 use solanum_common::events::Kind;
@@ -7,9 +9,9 @@ use solanum_common::run::Limit;
 use solanum_common::words::t;
 
 use crate::apply::Step;
-use crate::flathub;
 use crate::person::Person;
 use crate::work::{Work, quiet, say};
+use crate::{engine, flathub};
 
 const FIRST: u64 = 100_000;
 const COUNT: u64 = 65_536;
@@ -81,6 +83,34 @@ fn start(kit: &Kit) {
     }
 }
 
+fn docker(work: &Work) -> Result<(), Trouble> {
+    if !Path::new(DAEMON).exists() {
+        engine::keep_ports(Ports::Localhost)?;
+        let here = "Ports that containers publish reach only this computer. solanum-software ports all opens them";
+        say(Kind::Note, &t(here, &[]));
+    }
+    if in_use() == Some(Engine::Podman) {
+        let still =
+            "The docker command still runs Podman. solanum-software engine docker switches it";
+        say(Kind::Note, &t(still, &[]));
+        return Ok(());
+    }
+    engine::choose(work.person.as_ref(), Engine::Docker)
+}
+
+fn podman(work: &Work) -> Result<(), Trouble> {
+    if let Some(person) = &work.person {
+        ranges(person);
+    }
+    if Engine::Docker.there() {
+        let still =
+            "The docker command still runs Docker. solanum-software engine podman switches it";
+        say(Kind::Note, &t(still, &[]));
+        return Ok(());
+    }
+    engine::choose(work.person.as_ref(), Engine::Podman)
+}
+
 fn mangohud(work: &Work) -> Result<(), Trouble> {
     match flathub::overlay(work, STEAM) {
         Err(Trouble::Failed(why)) => {
@@ -106,6 +136,8 @@ fn own<'a>(work: &'a Work, kit: &'static Kit) -> Vec<Step<'a>> {
 
 pub fn steps<'a>(work: &'a Work, kit: &'static Kit) -> Vec<Step<'a>> {
     let mut steps: Vec<Step<'a>> = match kit.id {
+        "docker" => vec![Box::new(|| docker(work))],
+        "podman" => vec![Box::new(|| podman(work))],
         "gaming" => vec![Box::new(|| mangohud(work))],
         _ => Vec::new(),
     };
@@ -120,4 +152,20 @@ pub fn steps<'a>(work: &'a Work, kit: &'static Kit) -> Vec<Step<'a>> {
         }));
     }
     steps
+}
+
+pub fn stays(kit: &Kit) -> Option<&'static str> {
+    Some(match kit.id {
+        "docker" => "Docker's images and volumes stay in /var/lib/docker",
+        "podman" => "Your containers and images stay in ~/.local/share/containers",
+        "mise" => "The languages mise installed stay in ~/.local/share/mise",
+        _ => return None,
+    })
+}
+
+pub fn undo(work: &Work, kit: &'static Kit) -> Result<(), Trouble> {
+    match kit.id {
+        "docker" | "podman" => engine::settle(work.person.as_ref()),
+        _ => Ok(()),
+    }
 }

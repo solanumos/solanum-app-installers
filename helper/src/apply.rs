@@ -83,6 +83,13 @@ pub fn remove(work: &Work, asked: &Asked) -> Result<(), Trouble> {
         flathub::remove(work, &there)?;
         any = true;
     }
+    let kit = kits::find(&asked.change.key);
+    if let Some(kit) = kit {
+        setup::undo(work, kit)?;
+    }
+    if let Some(stays) = kit.and_then(setup::stays).filter(|_| any) {
+        say(Kind::Note, &t(stays, &[]));
+    }
     vendors::tidy(&asked.parts.vendors, &packages::installed());
     let said = match any {
         true => "%s is removed",

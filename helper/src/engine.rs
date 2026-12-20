@@ -102,6 +102,21 @@ pub fn choose(person: Option<&Person>, engine: Engine) -> Result<(), Trouble> {
     Ok(())
 }
 
+pub fn settle(person: Option<&Person>) -> Result<(), Trouble> {
+    let shimmed = shimmed();
+    match (Engine::Docker.there(), Engine::Podman.there()) {
+        (there, false) if shimmed => {
+            unshim()?;
+            match there {
+                true => choose(person, Engine::Docker),
+                false => Ok(()),
+            }
+        }
+        (false, true) if !shimmed && !own_file() => choose(person, Engine::Podman),
+        _ => Ok(()),
+    }
+}
+
 pub fn switch(call: &Call) -> Done {
     let engine = Engine::named(&call.args[0])
         .ok_or_else(|| t("There's no engine named %s", &[&call.args[0]]))?;
