@@ -1,3 +1,5 @@
+mod apply;
+mod changes;
 mod engine;
 mod flathub;
 mod packages;
@@ -7,15 +9,28 @@ mod vendors;
 mod work;
 
 use std::process::ExitCode;
+use std::time::Duration;
 
+use software_core::change::MOST;
 use software_core::vendors::NAME;
 use solanum_common::privilege::Helper;
 use solanum_common::words::{self, t};
+
+const PATTERN: &str = "(?:install|remove):package:[a-z0-9](?:[a-z0-9+.-]{0,98}[a-z0-9+.])?";
+const LONGEST: Duration = Duration::from_secs(24 * 60 * 60);
 
 fn main() -> ExitCode {
     words::start("software");
     Helper::new("software")
         .group("apps")
+        .verb("changes", PATTERN, changes::run)
+        .takes(1..=MOST)
+        .within(LONGEST)
+        .kept()
+        .describe(
+            &t("Install and remove apps and packages", &[]),
+            &t("Installing and removing apps needs an administrator", &[]),
+        )
         .verb("engine", "docker|podman", engine::switch)
         .describe(
             &t("Choose what the docker command runs", &[]),

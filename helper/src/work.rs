@@ -1,3 +1,4 @@
+use std::cell::{Cell, RefCell};
 use std::error::Error;
 use std::fs;
 use std::path::Path;
@@ -8,7 +9,7 @@ use std::time::{Duration, Instant};
 use software_core::follow::{Trouble, follow};
 use software_core::stop;
 use solanum_common::apt::Run;
-use solanum_common::events::{self, Ending, Event, Kind};
+use solanum_common::events::{self, Answer, Ending, Event, Kind};
 use solanum_common::lock::{self, Busy, Held};
 use solanum_common::run::Limit;
 use solanum_common::words::t;
@@ -23,6 +24,10 @@ const PAUSE: Duration = Duration::from_secs(2);
 
 pub struct Work {
     changes: u64,
+    at: Cell<u64>,
+    share: Cell<(u64, u64)>,
+    begun: Cell<bool>,
+    agreed: RefCell<Vec<String>>,
 }
 
 pub fn say(kind: Kind, text: &str) {
@@ -111,15 +116,55 @@ pub fn quiet(seconds: u64, program: &str, args: &[&str]) -> bool {
     output.is_ok_and(|output| output.ok())
 }
 
+pub fn agreed(question: &str) -> bool {
+    let (back, ahead) = (t("Go back", &[]), t("Go ahead", &[]));
+    let event = Event::new(Kind::Choose, question).with(&[&back, &ahead]);
+    matches!(events::ask(&event), Answer::Given(answer) if answer == ahead)
+}
+
 impl Work {
     pub fn new(changes: usize) -> Work {
         Work {
             changes: changes.max(1) as u64,
+            at: Cell::new(0),
+            share: Cell::new((0, WHOLE)),
+            begun: Cell::new(false),
+            agreed: RefCell::default(),
         }
     }
 
+    pub fn change(&self, at: usize) {
+        self.at.set(at as u64);
+        self.share.set((0, WHOLE));
+        self.begun.set(false);
+    }
+
+    pub fn begin(&self) {
+        self.begun.set(true);
+    }
+
+    pub fn begun(&self) -> bool {
+        self.begun.get()
+    }
+
+    pub fn stopped(&self) -> bool {
+        stop::stopped() && !self.begun()
+    }
+
+    pub fn agree(&self, names: Vec<String>) {
+        let bare = |name: String| name.split(':').next().unwrap_or_default().to_string();
+        self.agreed.borrow_mut().extend(names.into_iter().map(bare));
+    }
+
+    pub fn unasked(&self, names: Vec<String>) -> Vec<String> {
+        let agreed = self.agreed.borrow();
+        let new = |name: &String| !agreed.contains(name);
+        names.into_iter().filter(new).collect()
+    }
+
     pub fn progress(&self, text: &str, percent: u64) {
-        let done = percent.min(WHOLE);
+        let (from, to) = self.share.get();
+        let done = self.at.get() * WHOLE + from + (to - from) * percent.min(WHOLE) / WHOLE;
         events::send(&Event::progress(text, done, self.changes * WHOLE));
     }
 
@@ -131,7 +176,7 @@ impl Work {
         each: &mut dyn FnMut(&str),
     ) -> Result<(), Trouble> {
         command.env("LC_ALL", "C.UTF-8").env("LANGUAGE", "");
-        let ended = follow(command, limit, &stop::stopped, each)
+        let ended = follow(command, limit, &|| self.stopped(), each)
             .map_err(|error| Trouble::Failed(format!("{failed}: {error}")))?;
         ended.or(failed)
     }

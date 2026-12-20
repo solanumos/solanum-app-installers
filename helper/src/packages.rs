@@ -1,25 +1,45 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use software_core::follow::Trouble;
+use software_core::plan::{Plan, Wish};
+use software_core::preview::refusal;
 use software_core::releases::SHARED;
 use software_core::sizes::listed;
-use software_core::stop;
 use solanum_common::apt::Run;
 use solanum_common::events::{self, Event, Kind};
 use solanum_common::log;
+use solanum_common::run::Limit;
 use solanum_common::words::t;
 
 use crate::vendors;
-use crate::work::{Work, say};
+use crate::work::{Work, agreed, quiet, say};
 
 pub const STATE: &str = "/var/lib/solanum/software";
 const REFRESHED: &str = "refreshed";
 const FRESH: Duration = Duration::from_secs(60 * 60);
+const FORMAT: &str = "${Package}\t${db:Status-Status}\t${Version}\n";
 const HALF: u64 = 50;
 const PARTLY: &str = "W: Some index files failed to download";
+
+pub type Versions = HashMap<String, String>;
+
+pub fn installed() -> Versions {
+    let asked = Limit::secs(60)
+        .most(64 << 20)
+        .english()
+        .capture("dpkg-query", &["-W", "-f", FORMAT]);
+    let text = asked.map(|output| output.text()).unwrap_or_default();
+    text.lines()
+        .filter_map(|line| {
+            let mut fields = line.split('\t');
+            let (name, state, version) = (fields.next()?, fields.next()?, fields.next()?);
+            (state == "installed").then(|| (name.to_string(), version.to_string()))
+        })
+        .collect()
+}
 
 fn percent(event: &Event, downloaded: &mut bool) -> u64 {
     let percent = event.done * 100 / event.total.max(1);
@@ -51,7 +71,7 @@ fn apt(work: &Work, run: Run, said: &mut Vec<String>) -> Result<(), Trouble> {
                 events::send(&event);
             }
         },
-        stop::stopped,
+        || work.stopped(),
     );
     match done {
         Ok(()) => Ok(()),
@@ -113,4 +133,60 @@ pub fn refresh(work: &Work) -> Result<(), Trouble> {
         }
     }
     Ok(())
+}
+
+fn checked(work: &Work, run: &Run) -> Result<(), Trouble> {
+    let plan = run.simulate().map_err(|error| error.to_string())?;
+    if !plan.refused.is_empty() {
+        return Err(Trouble::Failed(refusal(&plan.refused)));
+    }
+    let more = work.unasked(plan.remove);
+    if more.is_empty() {
+        return Ok(());
+    }
+    if !agreed(&t("This also removes %s. Go ahead?", &[&listed(&more)])) {
+        return Err(Trouble::Stopped);
+    }
+    work.agree(more);
+    Ok(())
+}
+
+fn changed(work: &Work, run: Run) -> Result<(), Trouble> {
+    checked(work, &run)?;
+    apt(work, run, &mut Vec::new())?;
+    work.begin();
+    Ok(())
+}
+
+pub fn install(work: &Work, names: &[String]) -> Result<(), Trouble> {
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    changed(work, Run::new().install(&names))
+}
+
+pub fn remove(work: &Work, names: &[String]) -> Result<bool, Trouble> {
+    let mut plan = Plan::make(&Wish {
+        remove: vec![names.to_vec()],
+        ..Wish::default()
+    })?;
+    if !plan.kept.is_empty() {
+        return Err(Trouble::Failed(refusal(&plan.kept)));
+    }
+    if plan.removes.is_empty() {
+        return Ok(false);
+    }
+    work.agree(plan.removes.clone());
+    let unasked = work.unasked(plan.freed.clone());
+    plan.freed.retain(|name| !unasked.contains(name));
+    let gone = plan.gone();
+    let gone = gone.iter().map(String::as_str);
+    let gone: Vec<&str> = gone.filter(|name| !name.contains(':')).collect();
+    changed(work, Run::new().remove(&gone))?;
+    if !plan.stays.is_empty() {
+        let stays = "%s stays, since something else needs it";
+        say(Kind::Note, &t(stays, &[&listed(&plan.stays)]));
+        let mut args = vec!["auto", "--"];
+        args.extend(plan.stays.iter().map(String::as_str));
+        quiet(60, "apt-mark", &args);
+    }
+    Ok(true)
 }
