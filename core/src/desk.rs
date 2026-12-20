@@ -196,6 +196,12 @@ impl Desk {
         job.map_or_else(Vec::new, |job| job.last(usize::MAX))
     }
 
+    pub fn left(&self) -> Vec<String> {
+        let job = self.job.iter().flat_map(Job::left);
+        let job = job.map(|piece| piece.label());
+        job.chain(self.waiting.iter().map(Named::label)).collect()
+    }
+
     pub fn word(&self) -> String {
         match &self.job {
             Some(job) if job.over() => String::new(),

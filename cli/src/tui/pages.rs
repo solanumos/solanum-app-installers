@@ -46,6 +46,7 @@ pub struct Pages {
     pub over: Vec<Over>,
     pub beat: bool,
     beaten: Instant,
+    hidden: bool,
     pub ended: bool,
 }
 
@@ -62,6 +63,7 @@ impl Pages {
             over: Vec::new(),
             beat: false,
             beaten: Instant::now(),
+            hidden: false,
             ended: false,
         };
         pages.load();
@@ -95,12 +97,13 @@ impl Pages {
             }
             Shows::Marks if self.zone == Zone::Marks => self.zone = Zone::Rows,
             Shows::Marks | Shows::Job | Shows::Read | Shows::Shot(..) => {}
-            Shows::Form | Shows::Added | Shows::Copy(_) | Shows::Hide => {}
+            Shows::Form | Shows::Added | Shows::Copy(_) => {}
             Shows::Notice(status, text) => self.say(status, text),
             Shows::Quiet => self.notice = None,
             Shows::Ask(question) => self.ask(question),
             Shows::Choose(event) => self.choose(event),
             Shows::Details(key, details) => self.known = Some((key, details)),
+            Shows::Hide => self.hidden = true,
             Shows::End => self.ended = true,
         }
     }
@@ -180,6 +183,10 @@ impl Pages {
         };
         let dialog = Dialog::new("", Text::default(), Vec::new());
         self.over.push(Over::Row(dialog.follows(), entry.clone()));
+    }
+
+    pub fn left(&self) -> bool {
+        self.hidden || self.ended
     }
 
     fn works(&self) -> bool {

@@ -14,15 +14,17 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use software_core::desk::Desk;
+use software_core::desk::{Desk, Then};
 use software_core::model::Told;
 use software_core::pages::Page;
+use software_core::sizes::listed;
 use software_core::stop;
+use solanum_common::status::Status;
 use solanum_common::tui::usable;
 use solanum_common::words::t;
 
 use crate::Done;
-use crate::terminal;
+use crate::terminal::{self, Shown};
 use pages::Pages;
 use screen::{Bell, Screen};
 
@@ -116,12 +118,44 @@ impl Loop {
         while let Some(key) = self.screen.key()? {
             self.drawn = None;
             self.pages.press(key);
-            if self.pages.ended {
+            if self.pages.left() {
                 break;
             }
         }
-        Ok(!self.pages.ended)
+        Ok(!self.pages.left())
     }
+}
+
+fn said(desk: &Desk) {
+    let mut shown = Shown::new();
+    if let Some(job) = &desk.job {
+        let (status, summary) = job.summary();
+        shown.line(status, &summary);
+    }
+    let left = desk.left();
+    if !left.is_empty() {
+        shown.line(Status::NotRun, &t("Not run: %s", &[&listed(&left)]));
+    }
+}
+
+fn finish(mut pages: Pages, heard: &Receiver<Told>, speaks: bool) {
+    if !pages.left() {
+        pages.act(|desk, _| desk.agreed(Then::Leave));
+    }
+    let speaks = speaks && !pages.ended;
+    if let Some(job) = pages.desk.job.as_ref().filter(|_| speaks) {
+        Shown::new().line(Status::Running, &job.title());
+    }
+    while !pages.ended {
+        match heard.recv() {
+            Ok(told) => pages.told(told),
+            Err(_) => break,
+        }
+    }
+    if speaks {
+        said(&pages.desk);
+    }
+    pages.desk.end();
 }
 
 pub fn open(page: Option<Page>, thing: Option<&str>) -> Done {
@@ -142,7 +176,7 @@ pub fn open(page: Option<Page>, thing: Option<&str>) -> Done {
         }
     };
     drop((all.screen, all.lent));
-    all.pages.desk.end();
+    finish(all.pages, &all.heard, ran.is_ok() && !stop::signalled());
     stop::pass_on();
     ran.map_err(failed)?;
     Ok(ExitCode::SUCCESS)
