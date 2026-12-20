@@ -16,6 +16,7 @@ const APT_HELPER: &str = "/usr/lib/apt/apt-helper";
 const SHARED: &str = "/var/cache/solanum/software";
 const LIMIT: Duration = Duration::from_secs(2 * 60 * 60);
 const APT_USER: &str = "_apt:";
+const MISMATCH: &str = "Hash Sum mismatch";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Release {
@@ -199,6 +200,11 @@ impl Release {
         format!("{}-{}-{last}", self.name, self.version)
     }
 
+    fn wrong(&self) -> Trouble {
+        let wrong = "The download of %s isn't the one pinned here, so it wasn't used";
+        Trouble::Failed(t(wrong, &[&self.name]))
+    }
+
     pub fn fetch(
         &self,
         stopped: &dyn Fn() -> bool,
@@ -212,13 +218,16 @@ impl Release {
             return Ok(target);
         }
         let part = partial(&folder).map_err(failed)?.join(self.file_name());
-        download(&self.url, &part, Some(&self.sha256), LIMIT, stopped, each)?;
+        let sum = Some(self.sha256.as_str());
+        download(&self.url, &part, sum, LIMIT, stopped, each).map_err(|trouble| {
+            let wrong = trouble.to_string().contains(MISMATCH);
+            if wrong { self.wrong() } else { trouble }
+        })?;
         let sum = copied(&part, &target).map_err(failed)?;
         let _ = fs::remove_file(&part);
         if sum != self.sha256 {
             let _ = fs::remove_file(&target);
-            let wrong = "The download of %s isn't the one pinned here, so it wasn't used";
-            return Err(Trouble::Failed(t(wrong, &[&self.name])));
+            return Err(self.wrong());
         }
         Ok(target)
     }
