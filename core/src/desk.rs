@@ -33,6 +33,7 @@ pub struct Desk {
     past: Vec<Past>,
     places: HashMap<Page, Entry>,
     shown: Option<(Page, String)>,
+    sought: Option<(Page, String, View)>,
     asked: Vec<Named>,
     agreed: Vec<String>,
     adding: Option<String>,
@@ -95,6 +96,7 @@ impl Desk {
             past: Vec::new(),
             places: HashMap::new(),
             shown: None,
+            sought: None,
             asked: Vec::new(),
             agreed: Vec::new(),
             adding: None,
@@ -149,7 +151,11 @@ impl Desk {
         (t(title, &[&self.query]), t(help, &[]))
     }
 
-    pub fn load(&self) -> Option<Vec<Entry>> {
+    fn now(&self) -> (Page, String, View) {
+        (self.page, self.query.clone(), self.view)
+    }
+
+    pub fn load(&mut self) -> Option<Vec<Entry>> {
         if self.on(Page::Running) {
             return Some(self.went());
         }
@@ -157,6 +163,10 @@ impl Desk {
             let reading = t("Reading the apps and packages", &[]);
             return Some(vec![Entry::note(&reading)]);
         }
+        if self.sought.is_some() {
+            return None;
+        }
+        self.sought = Some(self.now());
         let query = self.query.clone();
         self.model.ask(match (self.searching(), self.page) {
             (true, Page::Packages) => Ask::Packages(query, self.view.only_installed),
@@ -164,6 +174,13 @@ impl Desk {
             (false, page) => Ask::Page(page, self.view),
         });
         None
+    }
+
+    fn found(&mut self, entries: Vec<Entry>) -> Vec<Shows> {
+        match self.sought.take() == Some(self.now()) {
+            true => vec![Shows::Rows(entries)],
+            false => vec![Shows::Load],
+        }
     }
 
     fn went(&self) -> Vec<Entry> {

@@ -61,9 +61,7 @@ pub enum Ask {
 #[derive(Clone, Debug)]
 pub enum Told {
     Read(Option<String>),
-    Page(Page, Vec<Entry>),
-    Found(String, Vec<Entry>),
-    Packages(String, Vec<Entry>),
+    Rows(Vec<Entry>),
     Details(Key, Option<Details>),
     Preview(Vec<Change>, Result<Preview, String>),
     Asking,
@@ -277,11 +275,11 @@ impl Worker {
                 self.store = Store::read();
                 Told::Read(self.store.problem.clone())
             }
-            Ask::Page(page, view) => Told::Page(page, store.page(page, &view)),
-            Ask::Search(text) => Told::Found(text.clone(), store.search(&text)),
+            Ask::Page(page, view) => Told::Rows(store.page(page, &view)),
+            Ask::Search(text) => Told::Rows(store.search(&text)),
             Ask::Packages(text, only) => {
                 let found = store.found_packages(&text, only);
-                Told::Packages(text, found.into_iter().map(Entry::Item).collect())
+                Told::Rows(found.into_iter().map(Entry::Item).collect())
             }
             Ask::Details(key) => Told::Details(key.clone(), store.details(&key)),
             Ask::Preview(changes) => {

@@ -315,8 +315,8 @@ impl Window {
         self.frame.select(page);
         let (title, help) = desk.head();
         self.frame.head(&title, &help);
-        let entries = desk.load();
         drop(desk);
+        let entries = self.desk.borrow_mut().load();
         if let Some(entries) = entries {
             self.fill(entries);
         }

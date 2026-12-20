@@ -18,11 +18,7 @@ impl Desk {
     pub fn told(&mut self, told: Told, on: Option<&Entry>) -> Vec<Shows> {
         match told {
             Told::Read(problem) => self.read(problem),
-            Told::Page(page, entries) if self.on(page) => vec![Shows::Rows(entries)],
-            Told::Found(text, entries) | Told::Packages(text, entries) if text == self.query => {
-                vec![Shows::Rows(entries)]
-            }
-            Told::Page(..) | Told::Found(..) | Told::Packages(..) => Vec::new(),
+            Told::Rows(entries) => self.found(entries),
             Told::Details(key, details) => vec![Shows::Details(key, details.unwrap_or_default())],
             Told::Preview(changes, preview) => self.previewed(&changes, preview),
             Told::Asking => Vec::new(),
