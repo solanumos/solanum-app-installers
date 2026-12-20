@@ -227,6 +227,7 @@ impl Job {
         }
         match event.kind {
             Kind::Rule => {
+                self.saying.clear();
                 if let Some(at) = self.place(event.items.last()) {
                     self.at = Some(at);
                     self.pieces[at].status = Status::Running;
