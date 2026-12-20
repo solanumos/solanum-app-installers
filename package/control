@@ -2,7 +2,8 @@ Package: solanum-app-installers
 Architecture: any
 Maintainer: Ahmadlolbit <ahmadyassin714@gmail.com>
 Depends: ${shlibs:Depends}, solanum-desktop, pkexec, ca-certificates, appstream, flatpak, extrepo-offline-data
-Section: admin
+Recommends: solanum-launcher, webp-pixbuf-loader
+Section: x11
 Priority: optional
 Homepage: https://github.com/solanumos/solanum-app-installers
 Description: Every app, package and dev tool in one place

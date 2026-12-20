@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Software
+Comment=Every app, package and dev tool in one place
+Exec=solanum-software
+Icon=system-software-install
+Terminal=false
+StartupNotify=true
+Categories=System;PackageManager;
+Keywords=install;remove;apps;packages;apt;flathub;flatpak;docker;podman;
