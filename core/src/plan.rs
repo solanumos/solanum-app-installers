@@ -5,6 +5,7 @@ use rust_apt::package::Package;
 use solanum_common::words::t;
 
 use crate::packages::{kept, open, said};
+use crate::sizes::listed;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Wish {
@@ -44,6 +45,14 @@ fn marked(cache: &Cache, which: impl Fn(&Package) -> bool) -> Result<Vec<String>
         .filter(which)
         .map(|package| package.fullname(true))
         .collect())
+}
+
+fn stuck(cache: &Cache, asked: &[String]) -> String {
+    let broken = marked(cache, |package| package.is_inst_broken());
+    let broken = broken.unwrap_or_default();
+    let names = if broken.is_empty() { asked } else { &broken };
+    let none = "apt finds no way to fit %s in with the rest, so nothing changed. apt-get -s install %s says why";
+    t(none, &[&listed(names), &asked.join(" ")])
 }
 
 impl Plan {
@@ -163,12 +172,12 @@ impl Plan {
         if nothing || !plan.kept.is_empty() {
             return Ok(plan);
         }
-        if let Err(error) = cache.resolve(true) {
+        if cache.resolve(true).is_err() {
             let needed = opened.needed()?;
             plan.kept = plan.removes.clone();
             plan.kept.retain(|name| needed.contains(name));
             return match plan.kept.is_empty() {
-                true => Err(t("apt can't plan this: %s", &[&said(&error)])),
+                true => Err(stuck(cache, &plan.installs)),
                 false => Ok(plan),
             };
         }
