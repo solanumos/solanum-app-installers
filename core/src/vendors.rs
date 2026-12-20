@@ -9,7 +9,7 @@ use solanum_common::words::t;
 
 pub const NAME: &str = "[A-Za-z0-9][A-Za-z0-9._-]{0,63}";
 const DATA: &str = "/usr/share/extrepo/offline-data/debian/trixie";
-const SOURCES: &str = "/etc/apt/sources.list.d";
+pub const SOURCES: &str = "/etc/apt/sources.list.d";
 const KEYS: &str = "/etc/apt/keyrings";
 const COMPONENTS: &str = "<COMPONENTS>";
 const FIELDS: [&str; 3] = ["URIs", "Suites", "Components"];

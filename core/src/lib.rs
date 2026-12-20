@@ -12,6 +12,7 @@ pub mod kits;
 pub mod languages;
 pub mod lists;
 pub mod model;
+pub mod origins;
 pub mod packages;
 pub mod pages;
 pub mod parts;
