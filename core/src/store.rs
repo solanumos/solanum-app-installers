@@ -259,6 +259,22 @@ impl Store {
         }
     }
 
+    pub fn find(&self, word: &str) -> Option<Item> {
+        let unlisted = |key: Key| match key.kind {
+            Kind::Flatpak => Some(self.flatpak_item(&key.id)),
+            _ => None,
+        };
+        if let Some(key) = Key::parse(word) {
+            return self.item(&key).or_else(|| unlisted(key));
+        }
+        let mut kinds = [Kind::App, Kind::Tool, Kind::Extra, Kind::Package].into_iter();
+        let named = |app: &&App| app.name.eq_ignore_ascii_case(word);
+        kinds
+            .find_map(|kind| self.item(&Key::new(kind, word)))
+            .or_else(|| self.apps.iter().find(named).map(|app| self.app_item(app)))
+            .or_else(|| Key::parse(&format!("flatpak:{word}")).and_then(unlisted))
+    }
+
     pub fn details(&self, key: &Key) -> Option<Details> {
         let app = self.apps.iter().find(|app| app.key() == *key);
         let packages = match key.kind {
