@@ -108,6 +108,10 @@ impl Job {
         self.pieces.get(self.at?)
     }
 
+    pub fn token(&self) -> Option<String> {
+        self.current().map(|piece| piece.change.to_string())
+    }
+
     pub fn percent(&self) -> u64 {
         let before = self.at.unwrap_or(0) as u64 * WHOLE;
         self.done.saturating_sub(before).min(WHOLE)
@@ -132,6 +136,46 @@ impl Job {
         }
         let said = ending.errors.lines().last().map(str::to_string);
         Some(said.unwrap_or_else(|| ending.to_string()))
+    }
+
+    pub fn title(&self) -> String {
+        match self.current() {
+            Some(piece) => piece.change.act.doing(&piece.name),
+            None => t("Getting ready", &[]),
+        }
+    }
+
+    fn said(&self, status: Status) -> String {
+        let mut steps = self.before.iter().rev();
+        let found = steps.find(|step| step.status == status);
+        found.map(|step| step.text.clone()).unwrap_or_default()
+    }
+
+    pub fn summary(&self) -> (Status, String) {
+        if let Some(problem) = self.problem() {
+            return (Status::Fail, problem);
+        }
+        let mut pieces = self.pieces.iter();
+        if let Some(piece) = pieces.find(|piece| piece.status == Status::Fail) {
+            let doing = piece.change.act.doing(&piece.name);
+            return (Status::Fail, t("%s failed", &[&doing]));
+        }
+        if self.failed {
+            return (Status::Fail, self.said(Status::Fail));
+        }
+        match (self.pieces.as_slice(), self.left().len()) {
+            ([], _) => (Status::Pass, self.said(Status::Pass)),
+            ([only], 0) => (Status::Pass, only.change.act.done(&only.name)),
+            (all, 0) => {
+                let done = t("All %d changes are done", &[&all.len()]);
+                (Status::Pass, done)
+            }
+            (_, 1) => (Status::Warn, t("Stopped. 1 change didn't run", &[])),
+            (_, left) => {
+                let left = t("Stopped. %d changes didn't run", &[&left]);
+                (Status::Warn, left)
+            }
+        }
     }
 
     pub fn left(&self) -> Vec<&Piece> {

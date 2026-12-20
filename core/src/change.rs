@@ -109,6 +109,20 @@ impl Act {
         }
     }
 
+    pub fn doing(self, name: &str) -> String {
+        match self {
+            Act::Install => t("Installing %s", &[&name]),
+            Act::Remove => t("Removing %s", &[&name]),
+        }
+    }
+
+    pub fn done(self, name: &str) -> String {
+        match self {
+            Act::Install => t("%s is installed", &[&name]),
+            Act::Remove => t("%s is removed", &[&name]),
+        }
+    }
+
     pub fn named(word: &str) -> Option<Act> {
         [Act::Install, Act::Remove]
             .into_iter()
