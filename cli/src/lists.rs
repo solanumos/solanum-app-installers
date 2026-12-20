@@ -2,7 +2,7 @@ use std::process::ExitCode;
 
 use serde_json::json;
 use software_core::change::Kind;
-use software_core::items::{Details, Entry, Item};
+use software_core::items::{Entry, Item};
 use software_core::lists::View;
 use software_core::pages::Page;
 use software_core::preview::Preview;
@@ -126,28 +126,6 @@ pub fn search(text: &str, options: Options) -> Done {
     })
 }
 
-fn facts(item: &Item, details: &Details) -> String {
-    let state = match (item.installed, item.size) {
-        _ if item.half => t("Half set up", &[]),
-        (false, _) => t("Not installed", &[]),
-        (true, 0) => t("Installed", &[]),
-        (true, bytes) => t("Installed, %s", &[&size(bytes)]),
-    };
-    let needed = match item.needed {
-        true => t("Part of SolanumOS", &[]),
-        false => String::new(),
-    };
-    let parts = [
-        item.from.clone(),
-        details.version.clone(),
-        state,
-        details.license.clone(),
-        needed,
-    ];
-    let parts: Vec<String> = parts.into_iter().filter(|part| !part.is_empty()).collect();
-    parts.join(" · ")
-}
-
 fn planned(item: &Item) -> Vec<String> {
     let change = item.change();
     let mut lines = vec![change.command()];
@@ -171,7 +149,7 @@ pub fn show(thing: &str, options: Options) -> Done {
         return Ok(ExitCode::SUCCESS);
     }
     println!("{} ({})", item.name, item.key);
-    let lines = [&item.detail, &facts(&item, &details), &details.homepage];
+    let lines = [&item.detail, &item.facts(&details), &details.homepage];
     for line in lines.into_iter().filter(|line| !line.is_empty()) {
         println!("{line}");
     }

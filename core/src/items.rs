@@ -1,9 +1,11 @@
 use serde::Serialize;
+use solanum_common::words::t;
 
 use crate::appstream::Described;
 use crate::change::{Act, Change, Key};
 use crate::databases::Listed;
 use crate::job::Named;
+use crate::sizes::size;
 use crate::web::Site;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -83,6 +85,43 @@ impl Item {
             change: Change::new(act, self.key.clone()),
             name: self.name.clone(),
         }
+    }
+
+    pub fn state(&self) -> String {
+        match (self.installed, self.size) {
+            _ if self.half => t("Half set up", &[]),
+            (false, _) => t("Not installed", &[]),
+            (true, 0) => t("Installed", &[]),
+            (true, bytes) => t("Installed, %s", &[&size(bytes)]),
+        }
+    }
+
+    pub fn badge(&self, marked: Option<Act>) -> String {
+        match (marked, self.size) {
+            (Some(Act::Install), _) => t("Will install", &[]),
+            (Some(Act::Remove), _) => t("Will remove", &[]),
+            _ if self.half => t("Half set up", &[]),
+            _ if !self.newer.is_empty() => t("%s is ready", &[&self.newer]),
+            _ if !self.installed => String::new(),
+            (None, 0) => t("Installed", &[]),
+            (None, bytes) => size(bytes),
+        }
+    }
+
+    pub fn facts(&self, details: &Details) -> String {
+        let needed = match self.needed {
+            true => t("Part of SolanumOS", &[]),
+            false => String::new(),
+        };
+        let parts = [
+            self.from.clone(),
+            details.version.clone(),
+            self.state(),
+            details.license.clone(),
+            needed,
+        ];
+        let parts: Vec<String> = parts.into_iter().filter(|part| !part.is_empty()).collect();
+        parts.join(" · ")
     }
 
     pub(crate) fn pictured(mut self, described: Option<&Described>) -> Item {
