@@ -16,7 +16,7 @@ use solanum_common::words::t;
 use crate::packages::{self, Versions};
 use crate::person::Person;
 use crate::work::{Done, Work, agreed, apt_free, ending, hold, say};
-use crate::{apply, sources, vendors};
+use crate::{apply, sources, trust, vendors};
 
 const PASS: &str = "PASS";
 const FAIL: &str = "FAIL";
@@ -186,11 +186,13 @@ fn each(work: &Work, all: &[Asked]) -> Done {
         };
         match done {
             Ok(()) => {
+                work.settle();
                 work.progress(&asked.parts.name, 100);
                 result(asked, PASS);
             }
             Err(Trouble::Stopped) if !work.begun() => return left(&all[at..], stop::CODE),
             Err(trouble) => {
+                work.settle();
                 say(Kind::Fail, &trouble.to_string());
                 result(asked, FAIL);
                 return left(&all[at + 1..], FAILED);
@@ -224,5 +226,8 @@ pub fn run(call: &Call) -> Done {
         }
     };
     vendors::tidy(&work.added(), &packages::installed());
+    if work.ran() {
+        trust::refresh();
+    }
     done
 }

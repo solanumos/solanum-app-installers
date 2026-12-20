@@ -29,6 +29,7 @@ pub struct Work {
     at: Cell<u64>,
     share: Cell<(u64, u64)>,
     begun: Cell<bool>,
+    ran: Cell<bool>,
     agreed: RefCell<Vec<String>>,
     added: RefCell<Vec<String>>,
 }
@@ -133,6 +134,7 @@ impl Work {
             at: Cell::new(0),
             share: Cell::new((0, WHOLE)),
             begun: Cell::new(false),
+            ran: Cell::new(false),
             agreed: RefCell::default(),
             added: RefCell::default(),
         }
@@ -150,6 +152,14 @@ impl Work {
 
     pub fn begun(&self) -> bool {
         self.begun.get()
+    }
+
+    pub fn settle(&self) {
+        self.ran.set(true);
+    }
+
+    pub fn ran(&self) -> bool {
+        self.ran.get()
     }
 
     pub fn stopped(&self) -> bool {

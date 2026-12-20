@@ -8,6 +8,7 @@ mod pinned;
 mod placed;
 mod setup;
 mod sources;
+mod trust;
 mod vendors;
 mod work;
 mod yours;
