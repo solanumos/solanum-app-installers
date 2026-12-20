@@ -4,21 +4,27 @@ use crate::items::Entry;
 
 pub type Hint = (&'static str, String);
 
-pub const SHEET: [(&str, &str); 10] = [
-    ("Up Down", "Go to the row above or below"),
-    ("Space", "Mark a row, to change several at once"),
-    (
-        "Enter",
-        "Do what the row's first button says, or run what you marked",
-    ),
-    ("Delete", "Remove the row's app, web app or database"),
-    ("Left Right", "Show an app's screenshots, and turn them"),
-    ("Tab", "Go between the rows, the buttons and the pages"),
-    ("/", "Search every app and package; typing does too"),
-    ("Esc", "Go back: clear the search, close"),
-    ("Page_Up Page_Down", "Go ten rows up or down"),
-    ("?", "Show this sheet"),
-];
+pub struct Own {
+    pub enter: &'static str,
+    pub across: &'static str,
+    pub tab: &'static str,
+}
+
+pub fn sheet(own: &Own) -> [Hint; 10] {
+    [
+        ("Up Down", "Go to the row above or below"),
+        ("Space", "Mark a row, to change several at once"),
+        ("Enter", own.enter),
+        ("Delete", "Remove the row's app, web app or database"),
+        ("Left Right", own.across),
+        ("Tab", own.tab),
+        ("/", "Search every app and package; typing does too"),
+        ("Esc", "Go back: clear the search, close"),
+        ("Page_Up Page_Down", "Go ten rows up or down"),
+        ("?", "Show this sheet"),
+    ]
+    .map(|(keys, does)| (keys, t(does, &[])))
+}
 
 pub fn run(marked: usize) -> String {
     match marked {

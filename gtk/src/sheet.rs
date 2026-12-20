@@ -1,9 +1,15 @@
-use software_core::keys::SHEET;
+use software_core::keys::{Own, sheet};
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::gtk::{self, gdk, glib};
 use solanum_common::words::t;
 
 use crate::row::caption;
+
+const OWN: Own = Own {
+    enter: "Do what the row's first button says, or run what you marked",
+    across: "Show an app's screenshots, and turn them",
+    tab: "Go between the rows, the buttons and the pages",
+};
 
 pub fn caps(keys: &str) -> gtk::Box {
     let caps = gtk::Box::new(gtk::Orientation::Horizontal, 4);
@@ -18,11 +24,11 @@ fn table() -> gtk::Grid {
         .column_spacing(24)
         .row_spacing(8)
         .build();
-    for (at, (keys, does)) in SHEET.iter().enumerate() {
+    for (at, (keys, does)) in sheet(&OWN).iter().enumerate() {
         let caps = caps(keys);
         caps.set_valign(gtk::Align::Center);
         grid.attach(&caps, 0, at as i32, 1, 1);
-        grid.attach(&caption(&t(does, &[]), "does"), 1, at as i32, 1, 1);
+        grid.attach(&caption(does, "does"), 1, at as i32, 1, 1);
     }
     grid
 }
