@@ -8,7 +8,8 @@ use software_core::pages::Page;
 use solanum_common::status::Status;
 use solanum_common::words::t;
 
-use super::pages::{Notice, Pages, Zone};
+use super::details::Text;
+use super::pages::{Notice, Over, Pages, Zone};
 use super::text::{bold, cut, dim, flip, pad, tag, tail, wide, wrap};
 
 const SIDE: usize = 18;
@@ -68,6 +69,28 @@ impl Pages {
     pub fn paint(&mut self, frame: &mut Frame) {
         let area = frame.area();
         let (width, height) = (area.width as usize, area.height as usize);
+        match self.over.pop() {
+            Some(over) => self.paint_over(frame, over, width, height),
+            None => self.paint_pages(frame, width, height),
+        }
+    }
+
+    fn paint_over(&mut self, frame: &mut Frame, mut over: Over, width: usize, height: usize) {
+        let Over::Row(dialog, entry) = &mut over;
+        dialog.title = entry.face(None).name;
+        dialog.text = Text::of(entry, &self.known(entry));
+        let notice = self.notice.as_ref();
+        let mut foot = notice.map_or(Vec::new(), |notice| noticed(notice, width));
+        let room = height.saturating_sub(foot.len() + 3);
+        let lines = dialog.draw(width, room);
+        foot.extend(hinted(&dialog.hints(), width));
+        let top = height.saturating_sub(foot.len());
+        put(frame, lines, [0, 0, width, top]);
+        put(frame, foot, [0, top, width, height - top]);
+        self.over.push(over);
+    }
+
+    fn paint_pages(&mut self, frame: &mut Frame, width: usize, height: usize) {
         let labels = Page::ALL.iter().map(|page| wide(&page.label()) + 3);
         let side = labels
             .max()
@@ -166,6 +189,9 @@ impl Pages {
             Zone::Pages => vec![("Up Down", t("pages", &[])), ("Enter", t("open", &[]))],
         };
         if self.zone == Zone::Rows {
+            if self.list.current().is_some() {
+                hints.push(("Right", t("more", &[])));
+            }
             hints.push(("", t("type to search", &[])));
         }
         hints.push(("Tab", t("next", &[])));

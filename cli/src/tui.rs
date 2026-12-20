@@ -1,3 +1,5 @@
+mod details;
+mod dialog;
 mod list;
 mod pages;
 mod paint;

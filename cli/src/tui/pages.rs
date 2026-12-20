@@ -7,6 +7,8 @@ use software_core::model::Told;
 use software_core::pages::Page;
 use solanum_common::status::Status;
 
+use super::details::Text;
+use super::dialog::Dialog;
 use super::list::List;
 
 const SHOWN: Duration = Duration::from_secs(12);
@@ -16,6 +18,10 @@ pub enum Zone {
     Rows,
     Search,
     Pages,
+}
+
+pub enum Over {
+    Row(Dialog, Entry),
 }
 
 pub struct Notice {
@@ -31,6 +37,7 @@ pub struct Pages {
     pub typed: String,
     pub known: Option<(Key, Details)>,
     pub notice: Option<Notice>,
+    pub over: Vec<Over>,
     pub ended: bool,
 }
 
@@ -43,6 +50,7 @@ impl Pages {
             typed: String::new(),
             known: None,
             notice: None,
+            over: Vec::new(),
             ended: false,
         };
         pages.load();
@@ -80,6 +88,14 @@ impl Pages {
     fn fill(&mut self, entries: Vec<Entry>) {
         let aim = self.desk.aim(self.list.current().cloned());
         self.list.fill(entries, &aim);
+        if let Some(now) = self.list.current() {
+            for over in &mut self.over {
+                match over {
+                    Over::Row(_, entry) if entry.same(now) => *entry = now.clone(),
+                    _ => {}
+                }
+            }
+        }
         self.desk.look(self.list.current());
     }
 
@@ -120,6 +136,14 @@ impl Pages {
         known
             .map(|(_, details)| details.clone())
             .unwrap_or_default()
+    }
+
+    pub fn open_row(&mut self) {
+        let Some(entry) = self.list.current().filter(|entry| entry.chosen()) else {
+            return;
+        };
+        let dialog = Dialog::new("", Text::default());
+        self.over.push(Over::Row(dialog, entry.clone()));
     }
 
     pub fn tick(&mut self) {

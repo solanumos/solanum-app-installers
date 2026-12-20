@@ -3,7 +3,7 @@ use std::sync::OnceLock;
 
 use ratatui::buffer::Buffer;
 use ratatui::style::{Modifier, Style};
-use ratatui::text::Span;
+use ratatui::text::{Line, Span};
 use solanum_common::status::Status;
 
 use crate::terminal::square;
@@ -109,6 +109,14 @@ pub fn flip(text: impl Into<String>) -> Span<'static> {
 
 pub fn tag(status: Status) -> String {
     format!("{} {}", square(status), pad(&status.caps(), 5))
+}
+
+pub fn choice(text: &str, on: bool, room: usize) -> Line<'static> {
+    let text = cut(text, room.saturating_sub(3));
+    match on {
+        true => Line::from(vec![Span::raw(">"), flip(format!(" {text} "))]),
+        false => Line::from(format!("  {text}")),
+    }
 }
 
 pub fn clean(buffer: &mut Buffer) {

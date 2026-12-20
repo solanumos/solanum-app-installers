@@ -1,11 +1,12 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use software_core::pages::Page;
 
-use super::pages::{Pages, Zone};
+use super::dialog::Picked;
+use super::pages::{Over, Pages, Zone};
 
 const FAR: isize = 10;
 
-fn control(key: &KeyEvent, letter: char) -> bool {
+pub fn control(key: &KeyEvent, letter: char) -> bool {
     key.code == KeyCode::Char(letter) && key.modifiers.contains(KeyModifiers::CONTROL)
 }
 
@@ -34,6 +35,9 @@ fn tab(key: &KeyEvent) -> Option<isize> {
 
 impl Pages {
     pub fn press(&mut self, key: KeyEvent) {
+        if let Some(over) = self.over.pop() {
+            return self.press_over(over, &key);
+        }
         if let Some(by) = tab(&key) {
             return self.tab(by);
         }
@@ -63,6 +67,7 @@ impl Pages {
             KeyCode::Home => self.step(isize::MIN),
             KeyCode::End => self.step(isize::MAX),
             KeyCode::Left => self.zone = Zone::Pages,
+            KeyCode::Right => self.open_row(),
             _ => self.press_any(key),
         }
     }
@@ -128,6 +133,15 @@ impl Pages {
             KeyCode::Enter | KeyCode::Right | KeyCode::Char(' ')
         ) {
             self.zone = Zone::Rows;
+        }
+    }
+
+    fn press_over(&mut self, over: Over, key: &KeyEvent) {
+        match over {
+            Over::Row(mut dialog, entry) => match dialog.press(key) {
+                Picked::Nothing => self.over.push(Over::Row(dialog, entry)),
+                Picked::Back => {}
+            },
         }
     }
 }
