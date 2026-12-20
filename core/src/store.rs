@@ -9,8 +9,8 @@ use crate::change::{Key, Kind};
 use crate::flatpak::{self, Flatpak};
 use crate::items::{Details, Item};
 use crate::kits::{self, Kit};
-use crate::packages::{Package, Packages};
-use crate::web;
+use crate::packages::{Package, Packages, older};
+use crate::{releases, web};
 
 #[derive(Clone, Debug, Default)]
 pub struct Store {
@@ -102,6 +102,23 @@ impl Store {
             .sum()
     }
 
+    fn newer(&self, app: &App) -> String {
+        let Source::Release(name) = &app.source else {
+            return String::new();
+        };
+        let installed = app
+            .packages
+            .first()
+            .and_then(|name| self.packages.get(name));
+        let Some(installed) = installed.filter(|package| package.installed) else {
+            return String::new();
+        };
+        let pinned = releases::release(name).map(|release| release.version);
+        pinned
+            .filter(|pinned| older(&installed.version, pinned))
+            .unwrap_or_default()
+    }
+
     pub fn app_item(&self, app: &App) -> Item {
         let described = self.described(app);
         let from = app.source.label();
@@ -124,6 +141,7 @@ impl Store {
             installed: self.has(app),
             needed: app.packages.iter().any(|name| self.needed(name)),
             size,
+            newer: self.newer(app),
             icon: String::new(),
             stock: String::new(),
         };
@@ -155,6 +173,7 @@ impl Store {
             installed: kit.there(&installed),
             needed: names.iter().any(|name| self.needed(name)),
             size: self.weight(&names),
+            newer: String::new(),
             icon: String::new(),
             stock: String::new(),
         }
@@ -170,6 +189,7 @@ impl Store {
             installed: package.installed,
             needed: package.needed,
             size: if package.installed { package.size } else { 0 },
+            newer: String::new(),
             icon: String::new(),
             stock: String::new(),
         };
@@ -188,6 +208,7 @@ impl Store {
             installed: installed.is_some(),
             needed: package.is_some_and(|package| package.needed),
             size: installed.map_or(0, |package| package.size),
+            newer: String::new(),
             icon: String::new(),
             stock: String::new(),
         };
@@ -213,6 +234,7 @@ impl Store {
             installed: mine.is_some(),
             needed: false,
             size: mine.map_or(0, |mine| mine.size),
+            newer: String::new(),
             icon: String::new(),
             stock: String::new(),
         };

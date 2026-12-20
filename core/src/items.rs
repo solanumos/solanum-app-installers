@@ -15,6 +15,7 @@ pub struct Item {
     pub installed: bool,
     pub needed: bool,
     pub size: u64,
+    pub newer: String,
     pub icon: String,
     pub stock: String,
 }

@@ -158,6 +158,10 @@ impl Opened {
     }
 }
 
+pub(crate) fn older(one: &str, other: &str) -> bool {
+    rust_apt::util::cmp_versions(one, other) == std::cmp::Ordering::Less
+}
+
 pub fn unoffered(names: &[String]) -> Result<Vec<String>, String> {
     let opened = open()?;
     let offered = |name: &String| {
