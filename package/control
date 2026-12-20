@@ -10,4 +10,5 @@ Description: Every app, package and dev tool in one place
  Solanum's picks, Debian's and Flathub's apps, every package, containers,
  languages and databases, and web apps of your own: found, installed and
  removed through one queue with one password, which says what a removal
- takes along before it starts and stops only between two changes.
+ takes along before it starts and stops only between two changes. Its pages
+ open in a window on the desktop, and in a terminal too, with the same keys.
