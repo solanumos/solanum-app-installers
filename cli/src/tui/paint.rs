@@ -92,9 +92,10 @@ impl Pages {
         let mut foot = notice.map_or(Vec::new(), |notice| noticed(notice, self.beat, width));
         let room = height.saturating_sub(foot.len() + 3);
         let (lines, hints) = match &mut over {
-            Over::Question(dialog, _) | Over::Answer(dialog, _) | Over::Row(dialog, _) => {
-                (dialog.draw(width, room), dialog.hints())
-            }
+            Over::Question(dialog, _)
+            | Over::Answer(dialog, _)
+            | Over::Row(dialog, _)
+            | Over::Keys(dialog) => (dialog.draw(width, room), dialog.hints()),
             Over::Form(form) => (form.draw(width), form.hints()),
         };
         foot.extend(hinted(&hints, width));
@@ -246,6 +247,9 @@ impl Pages {
             _ => "close",
         };
         hints.push(("Esc", t(leaves, &[])));
+        if self.zone != Zone::Search {
+            hints.push(("?", t("keys", &[])));
+        }
         hints
     }
 

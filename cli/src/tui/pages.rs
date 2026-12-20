@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use software_core::change::Key;
 use software_core::desk::{Desk, Question, Shows, Then};
 use software_core::items::{Details, Entry};
+use software_core::keys::{Own, sheet};
 use software_core::model::Told;
 use software_core::pages::Page;
 use software_core::web;
@@ -17,10 +18,16 @@ use super::details::{Look, Text};
 use super::dialog::Dialog;
 use super::form::Form;
 use super::list::List;
+use super::text::{pad, wide};
 
 const SHOWN: Duration = Duration::from_secs(12);
 const BEAT: Duration = Duration::from_millis(120);
 const CLIPBOARD: &str = "wl-copy";
+const OWN: Own = Own {
+    enter: "Do the first thing a row offers, or run what you marked",
+    across: "Go to the pages, or see everything about a row",
+    tab: "Go between the rows, the marks and the pages",
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Zone {
@@ -34,6 +41,7 @@ pub enum Over {
     Question(Dialog, Then),
     Answer(Dialog, Vec<String>),
     Row(Dialog, Entry),
+    Keys(Dialog),
     Form(Form),
 }
 
@@ -213,6 +221,17 @@ impl Pages {
         };
         let dialog = Dialog::new("", Text::default(), Vec::new());
         self.over.push(Over::Row(dialog.follows(), entry.clone()));
+    }
+
+    pub fn open_keys(&mut self) {
+        let keys = sheet(&OWN).map(|(keys, does)| (keys.replace('_', " "), does));
+        let room = keys.iter().map(|(keys, _)| wide(keys)).max().unwrap_or(0);
+        let mut text = Text::default();
+        for (keys, does) in &keys {
+            text.add(Look::Plain, &format!("{}  {does}", pad(keys, room)));
+        }
+        let dialog = Dialog::new(&t("Keys", &[]), text, Vec::new());
+        self.over.push(Over::Keys(dialog));
     }
 
     fn copy(&mut self, text: &str) {

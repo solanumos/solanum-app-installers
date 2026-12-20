@@ -89,6 +89,7 @@ impl Pages {
                 self.find(String::new());
             }
             KeyCode::Esc => self.act(|desk, _| desk.close()),
+            KeyCode::Char('?') => self.open_keys(),
             KeyCode::Char('/') => self.zone = Zone::Search,
             KeyCode::Backspace if self.desk.searching() => {
                 self.zone = Zone::Search;
@@ -159,6 +160,12 @@ impl Pages {
     fn press_over(&mut self, over: Over, key: &KeyEvent) {
         match over {
             Over::Form(form) => self.press_form(form, key),
+            Over::Keys(dialog) if key.code == KeyCode::Char('?') => drop(dialog),
+            Over::Keys(mut dialog) => {
+                if dialog.press(key) == Picked::Nothing {
+                    self.over.push(Over::Keys(dialog));
+                }
+            }
             Over::Question(mut dialog, then) => match dialog.press(key) {
                 Picked::Nothing => self.over.push(Over::Question(dialog, then)),
                 Picked::Back => {}
