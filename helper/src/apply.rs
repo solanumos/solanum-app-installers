@@ -9,7 +9,7 @@ use solanum_common::words::t;
 
 use crate::changes::Asked;
 use crate::work::{Work, say};
-use crate::{flathub, packages, pinned, placed, setup, vendors};
+use crate::{flathub, packages, pinned, setup, vendors};
 
 pub type Step<'a> = Box<dyn Fn() -> Result<(), Trouble> + 'a>;
 
@@ -63,7 +63,7 @@ fn steps<'a>(work: &'a Work, asked: &'a Asked, kit: Option<&'static Kit>) -> Vec
 
 pub fn install(work: &Work, asked: &Asked) -> Result<(), Trouble> {
     let (name, kit) = (&asked.parts.name, kits::find(&asked.change.key));
-    if let Some(why) = kit.and_then(placed::taken) {
+    if let Some(why) = kit.and_then(|kit| setup::taken(work, kit)) {
         return Err(Trouble::Failed(why));
     }
     let steps = steps(work, asked, kit);

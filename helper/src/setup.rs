@@ -132,6 +132,7 @@ fn own<'a>(work: &'a Work, kit: &'static Kit) -> Vec<Step<'a>> {
     match kit.id {
         "rust" => vec![Box::new(move || yours::rust(work, person))],
         "neovim" => vec![Box::new(move || yours::lazyvim(work, person))],
+        "zed" => vec![Box::new(move || yours::zed(work, person))],
         "distrobox" => vec![Box::new(move || {
             ranges(person);
             Ok(())
@@ -163,6 +164,11 @@ pub fn steps<'a>(work: &'a Work, kit: &'static Kit) -> Vec<Step<'a>> {
     steps
 }
 
+pub fn taken(work: &Work, kit: &Kit) -> Option<String> {
+    let person = work.person.as_ref().filter(|_| kit.id == "zed");
+    placed::taken(kit).or_else(|| person.and_then(yours::own_zed))
+}
+
 pub fn stays(kit: &Kit) -> Option<&'static str> {
     Some(match kit.id {
         "docker" => "Docker's images and volumes stay in /var/lib/docker",
@@ -177,9 +183,14 @@ pub fn stays(kit: &Kit) -> Option<&'static str> {
 
 pub fn undo(work: &Work, kit: &'static Kit) -> Result<bool, Trouble> {
     let mut any = placed::remove(kit)?;
-    if let (Some(person), Some(language)) = (&work.person, languages::find(kit.id)) {
-        yours::drop_language(work, person, language)?;
-        any = true;
+    if let Some(person) = &work.person {
+        if let Some(language) = languages::find(kit.id) {
+            yours::drop_language(work, person, language)?;
+            any = true;
+        }
+        if kit.id == "zed" {
+            any |= yours::drop_zed(work, person)?;
+        }
     }
     if matches!(kit.id, "docker" | "podman") {
         engine::settle(work.person.as_ref())?;

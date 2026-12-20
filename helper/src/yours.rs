@@ -5,9 +5,11 @@ use software_core::follow::Trouble;
 use software_core::languages::Language;
 use software_core::releases;
 use solanum_common::events::Kind;
+use solanum_common::run::Limit;
 use solanum_common::words::t;
 
 use crate::person::Person;
+use crate::pinned;
 use crate::work::{Work, say};
 
 const LIMIT: Duration = Duration::from_secs(30 * 60);
@@ -17,6 +19,10 @@ const SLOWEST: [&str; 3] = [
     "GIT_HTTP_LOW_SPEED_TIME=60",
 ];
 const CONFIG: &str = ".config/nvim";
+const ZED: &str = ".local/zed.app";
+const ZED_LINK: &str = ".local/bin/zed";
+const ZED_ENTRY: &str = ".local/share/applications/dev.zed.Zed.desktop";
+const ZED_MARK: &str = ".solanum-version";
 
 fn did(work: &Work, person: &Person, failed: &str, words: &[&str]) -> Result<(), Trouble> {
     let Some((program, args)) = words.split_first() else {
@@ -33,6 +39,18 @@ fn there(person: &Person, path: &Path) -> bool {
 
 fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
+}
+
+fn write(person: &Person, path: &Path, data: &str) -> Result<(), Trouble> {
+    let feeding = Limit::secs(20).feed(data);
+    let done = person.capture(feeding, "tee", &["--", &text(path)]);
+    match done.is_ok_and(|output| output.ok()) {
+        true => Ok(()),
+        false => Err(Trouble::Failed(t(
+            "%s can't be written",
+            &[&path.display()],
+        ))),
+    }
 }
 
 pub fn language(work: &Work, person: &Person, language: Language) -> Result<(), Trouble> {
@@ -105,4 +123,68 @@ pub fn lazyvim(work: &Work, person: &Person) -> Result<(), Trouble> {
         }
         done => done,
     }
+}
+
+pub fn own_zed(person: &Person) -> Option<String> {
+    let app = person.path(ZED);
+    let own = there(person, &app) && !there(person, &app.join(ZED_MARK));
+    let stays = "%s is one of your own, so it stays as it is. Move it away, then try again";
+    own.then(|| t(stays, &[&app.display()]))
+}
+
+fn zed_entry(work: &Work, person: &Person, app: &str) -> Result<(), Trouble> {
+    let from = format!("{app}/share/applications/dev.zed.Zed.desktop");
+    let read = person.capture(Limit::secs(20), "cat", &["--", &from]);
+    let Some(entry) = read.ok().filter(|output| output.ok()) else {
+        return Err(Trouble::Failed(t("%s can't be read", &[&from])));
+    };
+    let icon = format!("Icon={app}/share/icons/hicolor/512x512/apps/zed.png");
+    let entry = entry
+        .text()
+        .replace("Exec=zed", &format!("Exec={app}/bin/zed"))
+        .replace("Icon=zed", &icon);
+    let target = person.path(ZED_ENTRY);
+    let folder = text(target.parent().unwrap_or(Path::new("/")));
+    let failed = t("Zed isn't in the launcher", &[]);
+    did(work, person, &failed, &["mkdir", "-p", "--", &folder])?;
+    write(person, &target, &entry)
+}
+
+pub fn zed(work: &Work, person: &Person) -> Result<(), Trouble> {
+    let release = pinned::release("zed")?;
+    let file = work.part(0, 2, || pinned::fetched(work, &release))?;
+    work.begin();
+    say(Kind::Busy, &t("Unpacking %s", &[&"Zed"]));
+    let app = text(&person.path(ZED));
+    let (part, link) = (format!("{app}.part"), text(&person.path(ZED_LINK)));
+    let inside = format!("{part}/zed.app");
+    let bin = text(&person.path(".local/bin"));
+    let (file, program) = (text(&file), format!("{app}/bin/zed"));
+    let failed = t("%s isn't installed", &[&"Zed"]);
+    let run = |words: &[&str]| did(work, person, &failed, words);
+    run(&["rm", "-rf", "--", &part])?;
+    run(&["mkdir", "-p", "--", &part, &bin])?;
+    run(&["tar", "-xzf", &file, "-C", &part])?;
+    let mark = Path::new(&inside).join(ZED_MARK);
+    write(person, &mark, &format!("{}\n", release.version))?;
+    run(&["rm", "-rf", "--", &app])?;
+    run(&["mv", "-T", "--", &inside, &app])?;
+    run(&["rm", "-rf", "--", &part])?;
+    run(&["ln", "-sfn", "--", &program, &link])?;
+    zed_entry(work, person, &app)?;
+    release.forget();
+    Ok(())
+}
+
+pub fn drop_zed(work: &Work, person: &Person) -> Result<bool, Trouble> {
+    let app = person.path(ZED);
+    if !there(person, &app.join(ZED_MARK)) {
+        return Ok(false);
+    }
+    let paths = [ZED, ZED_LINK, ZED_ENTRY].map(|path| text(&person.path(path)));
+    let mut words = vec!["rm", "-rf", "--"];
+    words.extend(paths.iter().map(String::as_str));
+    let failed = t("%s isn't removed", &[&"Zed"]);
+    did(work, person, &failed, &words)?;
+    Ok(true)
 }
