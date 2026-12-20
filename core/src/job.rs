@@ -58,6 +58,11 @@ fn settle(steps: &mut [Step], status: Status) {
     }
 }
 
+fn refused(ending: &Ending, started: bool) -> bool {
+    let asked = matches!(ending.code, Some(DISMISSED | NOT_ALLOWED));
+    asked || (!started && ending.signal.is_some())
+}
+
 fn outcome(word: Option<&String>) -> Status {
     match word.map(String::as_str) {
         Some("PASS") => Status::Pass,
@@ -127,7 +132,7 @@ impl Job {
 
     pub fn problem(&self) -> Option<String> {
         let ending = self.ending.as_ref().filter(|ending| !ending.ok())?;
-        if matches!(ending.code, Some(DISMISSED | NOT_ALLOWED)) {
+        if refused(ending, self.started) {
             let none = "No administrator allowed it, so nothing changed";
             return Some(t(none, &[]));
         }
@@ -294,7 +299,7 @@ impl Job {
                 piece.status = status;
             }
         }
-        let known = matches!(ending.code, Some(DISMISSED | NOT_ALLOWED | stop::CODE));
+        let known = refused(&ending, self.started) || ending.code == Some(stop::CODE);
         if !self.failed && !ending.ok() && !ending.stopped && !known {
             self.keep(&ending.errors);
         }
