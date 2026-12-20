@@ -47,8 +47,9 @@ impl Loop {
     }
 
     fn round(&mut self) -> io::Result<bool> {
+        self.pages.tick();
         self.screen.draw(|frame| self.pages.paint(frame))?;
-        let there = self.screen.wait();
+        let there = self.screen.wait(self.pages.patience());
         if !there || stop::signalled() {
             return Ok(false);
         }

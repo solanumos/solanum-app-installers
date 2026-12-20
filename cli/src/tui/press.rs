@@ -56,12 +56,12 @@ impl Pages {
 
     fn press_rows(&mut self, key: &KeyEvent) {
         match key.code {
-            KeyCode::Up => self.list.step(-1),
-            KeyCode::Down => self.list.step(1),
-            KeyCode::PageUp => self.list.step(-FAR),
-            KeyCode::PageDown => self.list.step(FAR),
-            KeyCode::Home => self.list.step(isize::MIN),
-            KeyCode::End => self.list.step(isize::MAX),
+            KeyCode::Up => self.step(-1),
+            KeyCode::Down => self.step(1),
+            KeyCode::PageUp => self.step(-FAR),
+            KeyCode::PageDown => self.step(FAR),
+            KeyCode::Home => self.step(isize::MIN),
+            KeyCode::End => self.step(isize::MAX),
             KeyCode::Left => self.zone = Zone::Pages,
             _ => self.press_any(key),
         }

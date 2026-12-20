@@ -99,9 +99,10 @@ impl Screen {
         Ok(())
     }
 
-    pub fn wait(&self) -> bool {
+    pub fn wait(&self, limit: Option<Duration>) -> bool {
         let mut both = [polled(libc::STDIN_FILENO), polled(self.bell.fd())];
-        unsafe { libc::poll(both.as_mut_ptr(), 2, -1) };
+        let limit = limit.map_or(-1, |limit| limit.as_millis().min(60_000) as libc::c_int);
+        unsafe { libc::poll(both.as_mut_ptr(), 2, limit) };
         self.bell.hush();
         both[0].revents & GONE == 0
     }

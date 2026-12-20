@@ -1,9 +1,15 @@
+use std::time::{Duration, Instant};
+
+use software_core::change::Key;
 use software_core::desk::{Desk, Shows};
-use software_core::items::Entry;
+use software_core::items::{Details, Entry};
 use software_core::model::Told;
 use software_core::pages::Page;
+use solanum_common::status::Status;
 
 use super::list::List;
+
+const SHOWN: Duration = Duration::from_secs(12);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Zone {
@@ -12,11 +18,19 @@ pub enum Zone {
     Pages,
 }
 
+pub struct Notice {
+    pub status: Status,
+    pub text: String,
+    until: Option<Instant>,
+}
+
 pub struct Pages {
     pub desk: Desk,
     pub list: List,
     pub zone: Zone,
     pub typed: String,
+    pub known: Option<(Key, Details)>,
+    pub notice: Option<Notice>,
     pub ended: bool,
 }
 
@@ -27,6 +41,8 @@ impl Pages {
             list: List::default(),
             zone: Zone::Rows,
             typed: String::new(),
+            known: None,
+            notice: None,
             ended: false,
         };
         pages.load();
@@ -54,7 +70,9 @@ impl Pages {
             Shows::Marks | Shows::Job | Shows::Read | Shows::Shot(..) => {}
             Shows::Form | Shows::Added | Shows::Copy(_) | Shows::Hide => {}
             Shows::Ask(_) | Shows::Choose(_) | Shows::Page(_) => {}
-            Shows::Notice(..) | Shows::Quiet | Shows::Details(..) => {}
+            Shows::Notice(status, text) => self.say(status, text),
+            Shows::Quiet => self.notice = None,
+            Shows::Details(key, details) => self.known = Some((key, details)),
             Shows::End => self.ended = true,
         }
     }
@@ -62,6 +80,7 @@ impl Pages {
     fn fill(&mut self, entries: Vec<Entry>) {
         let aim = self.desk.aim(self.list.current().cloned());
         self.list.fill(entries, &aim);
+        self.desk.look(self.list.current());
     }
 
     fn load(&mut self) {
@@ -80,5 +99,40 @@ impl Pages {
         self.desk.query = text.trim().to_lowercase();
         self.typed = text;
         self.load();
+    }
+
+    pub fn step(&mut self, by: isize) {
+        self.list.step(by);
+        self.desk.look(self.list.current());
+    }
+
+    fn say(&mut self, status: Status, text: String) {
+        let until = (status != Status::Running).then(|| Instant::now() + SHOWN);
+        self.notice = Some(Notice {
+            status,
+            text,
+            until,
+        });
+    }
+
+    pub fn known(&self, entry: &Entry) -> Details {
+        let known = self.known.as_ref().filter(|(key, _)| entry.of(key));
+        known
+            .map(|(_, details)| details.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn tick(&mut self) {
+        let now = Instant::now();
+        let late = |notice: &Notice| notice.until.is_some_and(|until| until <= now);
+        if self.notice.as_ref().is_some_and(late) {
+            self.notice = None;
+        }
+    }
+
+    pub fn patience(&self) -> Option<Duration> {
+        let until = self.notice.as_ref().and_then(|notice| notice.until);
+        let left = until.map(|until| until.saturating_duration_since(Instant::now()));
+        left.map(|left| left + Duration::from_millis(1))
     }
 }

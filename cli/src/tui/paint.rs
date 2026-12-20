@@ -2,15 +2,19 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
+use software_core::items::Entry;
 use software_core::keys::Hint;
 use software_core::pages::Page;
+use solanum_common::status::Status;
 use solanum_common::words::t;
 
-use super::pages::{Pages, Zone};
-use super::text::{bold, cut, dim, flip, pad, tail, wide, wrap};
+use super::pages::{Notice, Pages, Zone};
+use super::text::{bold, cut, dim, flip, pad, tag, tail, wide, wrap};
 
 const SIDE: usize = 18;
 const SIDE_MOST: usize = 28;
+const ROOMY: usize = 16;
+const STRIP: usize = 2;
 
 type Lines = Vec<Line<'static>>;
 
@@ -42,6 +46,24 @@ fn hinted(hints: &[Hint], width: usize) -> Lines {
         .collect()
 }
 
+fn noticed(notice: &Notice, width: usize) -> Lines {
+    let tag = tag(notice.status);
+    let gap = wide(&tag) + 1;
+    let lines = wrap(&notice.text, width.saturating_sub(gap))
+        .into_iter()
+        .enumerate();
+    lines
+        .map(|(at, line)| {
+            let start = if at == 0 { tag.clone() } else { String::new() };
+            let line = format!("{} {line}", pad(&start, gap - 1));
+            match notice.status {
+                Status::Fail => Line::from(flip(pad(&line, width))),
+                _ => Line::from(line),
+            }
+        })
+        .collect()
+}
+
 impl Pages {
     pub fn paint(&mut self, frame: &mut Frame) {
         let area = frame.area();
@@ -52,7 +74,8 @@ impl Pages {
             .unwrap_or(0)
             .clamp(SIDE, SIDE_MOST)
             .min(width / 3);
-        let foot = self.foot(width);
+        let strip = height >= ROOMY && !self.desk.on(Page::Running);
+        let foot = self.foot(width, strip);
         let top = height.saturating_sub(foot.len());
         let body = width.saturating_sub(side + 2);
         put(frame, self.side(side, top), [0, 0, side, top]);
@@ -119,6 +142,22 @@ impl Pages {
         lines
     }
 
+    fn strip(&self, width: usize) -> Lines {
+        let mut lines: Vec<String> = match self.list.current() {
+            Some(entry @ Entry::Item(item)) => {
+                vec![item.detail.clone(), item.facts(&self.known(entry))]
+            }
+            Some(entry) => wrap(&entry.face(None).detail, width),
+            None => Vec::new(),
+        };
+        lines.retain(|line| !line.is_empty());
+        lines.resize(STRIP, String::new());
+        let line = |line: String| Line::from(dim(cut(&line, width)));
+        std::iter::once(Line::default())
+            .chain(lines.into_iter().map(line))
+            .collect()
+    }
+
     fn hints(&self) -> Vec<Hint> {
         let searching = self.desk.searching();
         let mut hints = match self.zone {
@@ -139,8 +178,14 @@ impl Pages {
         hints
     }
 
-    fn foot(&self, width: usize) -> Lines {
-        let mut lines = vec![Line::default()];
+    fn foot(&self, width: usize, strip: bool) -> Lines {
+        let mut lines = match strip {
+            true => self.strip(width),
+            false => vec![Line::default()],
+        };
+        if let Some(notice) = &self.notice {
+            lines.extend(noticed(notice, width));
+        }
         lines.extend(hinted(&self.hints(), width));
         lines
     }
