@@ -137,8 +137,10 @@ impl Desk {
     }
 
     pub fn add_site(&mut self, name: String, address: String, icon: String) {
-        self.adding = Some(name.clone());
-        self.model.ask(Ask::AddSite(name, address, icon));
+        if self.adding.is_none() {
+            self.adding = Some(name.clone());
+            self.model.ask(Ask::AddSite(name, address, icon));
+        }
     }
 
     pub fn leave_form(&mut self) {
