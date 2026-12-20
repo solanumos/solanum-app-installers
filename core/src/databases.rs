@@ -37,6 +37,7 @@ pub struct Listed {
     pub title: String,
     pub port: u16,
     pub running: bool,
+    #[serde(skip)]
     pub address: Option<String>,
 }
 
