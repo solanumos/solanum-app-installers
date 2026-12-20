@@ -5,6 +5,7 @@ pub mod catalogue;
 pub mod change;
 pub mod databases;
 pub mod engine;
+pub mod faces;
 pub mod flatpak;
 pub mod follow;
 pub mod history;
