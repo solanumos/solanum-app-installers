@@ -16,8 +16,8 @@ pub struct Preview {
 
 impl Preview {
     fn install(&mut self, parts: &Parts, wish: &mut Wish) {
-        let packages = parts.packages.iter().map(|wanted| &wanted.name);
-        wish.install.extend(packages.chain(&parts.support).cloned());
+        let packages = parts.packages.iter().chain(&parts.support);
+        wish.install.extend(packages.cloned());
         for vendor in &parts.vendors {
             if !vendors::on(vendor) && !self.vendors.contains(vendor) {
                 self.vendors.push(vendor.clone());

@@ -6,7 +6,6 @@ use solanum_common::{fs, log, paths};
 use crate::change::{Key, Kind};
 
 const MOST: u64 = 1 << 20;
-const BACKPORTS: &str = "/backports";
 
 pub const GROUPS: [(&str, &str); 12] = [
     ("browsers", "Browsers"),
@@ -33,17 +32,11 @@ pub enum Source {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Wanted {
-    pub name: String,
-    pub backports: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct App {
     pub id: String,
     pub group: String,
     pub source: Source,
-    pub packages: Vec<Wanted>,
+    pub packages: Vec<String>,
     pub name: String,
 }
 
@@ -92,16 +85,6 @@ impl Source {
     }
 }
 
-impl Wanted {
-    fn parse(text: &str) -> Wanted {
-        let name = text.strip_suffix(BACKPORTS);
-        Wanted {
-            name: name.unwrap_or(text).to_string(),
-            backports: name.is_some(),
-        }
-    }
-}
-
 impl App {
     fn parse(fields: &[String]) -> Option<App> {
         let [id, group, source, packages, name @ ..] = fields else {
@@ -109,7 +92,7 @@ impl App {
         };
         let packages = match packages.as_str() {
             "-" => Vec::new(),
-            names => names.split(',').map(Wanted::parse).collect(),
+            names => names.split(',').map(str::to_string).collect(),
         };
         let app = App {
             id: id.clone(),
@@ -138,13 +121,6 @@ impl App {
             Source::Flatpak(id) => Some(id.clone()),
             _ => None,
         }
-    }
-
-    pub fn names(&self) -> Vec<String> {
-        self.packages
-            .iter()
-            .map(|wanted| wanted.name.clone())
-            .collect()
     }
 }
 

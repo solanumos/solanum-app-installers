@@ -134,7 +134,7 @@ impl Store {
         let mut taken: HashSet<String> = HashSet::new();
         let mut items = Vec::new();
         for app in self.apps.iter().filter(|app| self.has(app)) {
-            taken.extend(app.names());
+            taken.extend(app.packages.iter().cloned());
             items.push(self.app_item(app));
         }
         for described in &self.debian {

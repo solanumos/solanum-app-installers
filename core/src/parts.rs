@@ -1,6 +1,6 @@
 use solanum_common::words::t;
 
-use crate::catalogue::{self, App, Source, Wanted};
+use crate::catalogue::{self, App, Source};
 use crate::change::{Key, Kind};
 use crate::kits::{self, Kit};
 use crate::releases;
@@ -15,7 +15,7 @@ pub struct Deb {
 pub struct Parts {
     pub name: String,
     pub vendors: Vec<String>,
-    pub packages: Vec<Wanted>,
+    pub packages: Vec<String>,
     pub support: Vec<String>,
     pub debs: Vec<Deb>,
     pub flatpaks: Vec<String>,
@@ -27,16 +27,9 @@ fn owned(names: &[&str]) -> Vec<String> {
     names.iter().map(|name| name.to_string()).collect()
 }
 
-fn stable(name: &str) -> Wanted {
-    Wanted {
-        name: name.to_string(),
-        backports: false,
-    }
-}
-
 impl Parts {
     fn app(app: App) -> Parts {
-        let first = app.packages.first().map(|wanted| wanted.name.clone());
+        let first = app.packages.first().cloned();
         let deb = |release: &str| {
             first.clone().map(|package| Deb {
                 release: release.to_string(),
@@ -69,7 +62,7 @@ impl Parts {
         Parts {
             name: kit.title(),
             vendors: owned(kit.vendors),
-            packages: kit.packages.iter().map(|name| stable(name)).collect(),
+            packages: owned(kit.packages),
             support: owned(kit.support),
             debs: debs.collect(),
             flatpaks: owned(kit.flatpaks),
@@ -87,7 +80,7 @@ impl Parts {
             Kind::Tool | Kind::Extra => kits::find(key).map(Parts::kit).ok_or_else(unknown),
             Kind::Package => Ok(Parts {
                 name: key.id.clone(),
-                packages: vec![stable(&key.id)],
+                packages: vec![key.id.clone()],
                 ..Parts::default()
             }),
             Kind::Flatpak => Ok(Parts {
@@ -99,8 +92,7 @@ impl Parts {
     }
 
     pub fn owned(&self) -> Vec<String> {
-        let packages = self.packages.iter().map(|wanted| wanted.name.clone());
-        let debs = self.debs.iter().map(|deb| deb.package.clone());
-        packages.chain(debs).collect()
+        let debs = self.debs.iter().map(|deb| &deb.package);
+        self.packages.iter().chain(debs).cloned().collect()
     }
 }

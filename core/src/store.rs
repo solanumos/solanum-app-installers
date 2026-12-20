@@ -78,10 +78,7 @@ impl Store {
     fn described(&self, app: &App) -> Option<&Described> {
         match &app.source {
             Source::Flatpak(id) => self.flathub_app(id),
-            _ => app
-                .packages
-                .iter()
-                .find_map(|wanted| self.debian_app(&wanted.name)),
+            _ => app.packages.iter().find_map(|name| self.debian_app(name)),
         }
     }
 
@@ -92,7 +89,7 @@ impl Store {
             _ => app
                 .packages
                 .iter()
-                .all(|wanted| self.packages.installed(&wanted.name)),
+                .all(|name| self.packages.installed(name)),
         }
     }
 
@@ -109,14 +106,14 @@ impl Store {
         let described = self.described(app);
         let from = app.source.label();
         let first = app.packages.first();
-        let package = first.and_then(|wanted| self.packages.get(&wanted.name));
+        let package = first.and_then(|name| self.packages.get(name));
         let detail = described
             .map(|described| &described.summary)
             .filter(|summary| !summary.is_empty())
             .or(package.map(|package| &package.summary));
         let size = match &app.source {
             Source::Flatpak(id) => self.flatpaks.get(id).map_or(0, |flatpak| flatpak.size),
-            _ => self.weight(&app.names()),
+            _ => self.weight(&app.packages),
         };
         let item = Item {
             key: app.key(),
@@ -125,7 +122,7 @@ impl Store {
             from,
             group: app.group_label(),
             installed: self.has(app),
-            needed: app.names().iter().any(|name| self.needed(name)),
+            needed: app.packages.iter().any(|name| self.needed(name)),
             size,
             icon: String::new(),
             stock: String::new(),
@@ -243,7 +240,7 @@ impl Store {
     pub fn details(&self, key: &Key) -> Option<Details> {
         let app = self.apps.iter().find(|app| app.key() == *key);
         let packages = match key.kind {
-            Kind::App => app?.names(),
+            Kind::App => app?.packages.clone(),
             Kind::Tool | Kind::Extra => {
                 let kit = kits::find(key)?;
                 let names = kit.packages.iter().chain(kit.debs).chain(kit.support);

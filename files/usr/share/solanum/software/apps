@@ -9,7 +9,7 @@ epiphany browsers debian epiphany-browser GNOME Web
 zen browsers flatpak:app.zen_browser.zen - Zen Browser
 whatsapp chat web:https://web.whatsapp.com/ - WhatsApp
 signal chat extrepo:signal signal-desktop Signal
-telegram chat debian telegram-desktop/backports Telegram
+telegram chat debian telegram-desktop Telegram
 vesktop chat release:vesktop vesktop Discord (Vesktop)
 teams chat extrepo:teams-for-linux teams-for-linux Teams
 thunderbird chat debian thunderbird Thunderbird
