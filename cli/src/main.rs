@@ -4,16 +4,18 @@ mod places;
 mod queue;
 mod run;
 mod terminal;
+mod tui;
 mod window;
 mod yours;
 
 use std::env;
 use std::process::ExitCode;
 
+use solanum_common::tui::usable;
 use solanum_common::words::{self, t};
 use solanum_common::{events, log};
 
-const USAGE: &str = "usage: solanum-software [open PAGE [THING]]
+const USAGE: &str = "usage: solanum-software [open PAGE [THING]] [--tui]
        solanum-software list [PAGE] [--installed] [--json]
        solanum-software search WORDS... [--json]
        solanum-software show THING [--json]
@@ -27,13 +29,21 @@ const USAGE: &str = "usage: solanum-software [open PAGE [THING]]
        solanum-software databases [start NAME | stop NAME | remove NAME] [--yes] [--json]
        solanum-software web [add NAME ADDRESS [ICON] | remove NAME | open NAME] [--json]
 
-With no words it opens the window, and open goes to a page in it. A PAGE is apps,
+With no words it opens the window, or the same pages in the terminal when there's no
+desktop; --tui opens them there either way, and open goes to a page. A PAGE is apps,
 installed, debian, flathub, packages, tools, extras, web or running. A THING
 is one of Solanum's picks (gimp), a dev tool or an extra (docker, gaming), a Debian
 package or a Flathub app's ID. app:, tool:, extra:, package: or flatpak: before it
 says which one you mean. install and remove say what goes along, and ask first when
 something you didn't name would go; --yes goes ahead without asking.";
-const OPTIONS: [&str; 5] = ["--json", "--events", "--yes", "--installed", "--help"];
+const OPTIONS: [&str; 6] = [
+    "--json",
+    "--events",
+    "--yes",
+    "--installed",
+    "--tui",
+    "--help",
+];
 const REFUSED: u8 = 2;
 
 pub type Done = Result<ExitCode, String>;
@@ -44,6 +54,7 @@ pub struct Options {
     pub events: bool,
     pub yes: bool,
     pub installed: bool,
+    pub tui: bool,
 }
 
 fn split(all: impl Iterator<Item = String>) -> Result<(Vec<String>, Vec<String>), String> {
@@ -87,12 +98,14 @@ fn fits(words: &[&str], options: &[String]) -> bool {
         "--events" => root,
         "--yes" => asks,
         "--installed" => words.first() == Some(&"list"),
+        "--tui" => matches!(words, [] | ["open", ..]),
         _ => false,
     })
 }
 
 fn act(words: &[&str], options: Options) -> Option<Done> {
     Some(match words {
+        [] if options.tui || usable() && !window::there() => tui::open(None, None),
         [] if window::there() => window::start(&[]),
         ["open", page @ ..] if matches!(page.len(), 1 | 2) => window::open(page, options),
         ["list"] => lists::page("apps", options),
@@ -147,6 +160,7 @@ fn main() -> ExitCode {
         events: has("--events"),
         yes: has("--yes"),
         installed: has("--installed"),
+        tui: has("--tui"),
     };
     match act(&words, chosen) {
         Some(Ok(code)) => code,

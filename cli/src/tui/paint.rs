@@ -1,0 +1,130 @@
+use ratatui::Frame;
+use ratatui::layout::Rect;
+use ratatui::text::{Line, Span};
+use ratatui::widgets::Paragraph;
+use software_core::keys::Hint;
+use software_core::pages::Page;
+use solanum_common::words::t;
+
+use super::pages::{Pages, Zone};
+use super::text::{bold, cut, dim, flip, pad, wide, wrap};
+
+const SIDE: usize = 18;
+const SIDE_MOST: usize = 28;
+
+type Lines = Vec<Line<'static>>;
+
+fn put(frame: &mut Frame, lines: Lines, at: [usize; 4]) {
+    let [x, y, width, height] = at.map(|side| side as u16);
+    let room = Rect::new(x, y, width, height).intersection(frame.area());
+    frame.render_widget(Paragraph::new(lines), room);
+}
+
+fn hinted(hints: &[Hint], width: usize) -> Lines {
+    let mut lines: Vec<String> = vec![String::new()];
+    for (keys, word) in hints {
+        let keys = keys.replace('_', " ");
+        let hint = format!("{keys} {word}").trim().to_string();
+        let line = lines.last().map_or(0, |line| wide(line));
+        if line > 0 && line + 3 + wide(&hint) > width {
+            lines.push(String::new());
+        }
+        if let Some(line) = lines.last_mut() {
+            if !line.is_empty() {
+                line.push_str(" · ");
+            }
+            line.push_str(&hint);
+        }
+    }
+    lines
+        .into_iter()
+        .map(|line| Line::from(dim(line)))
+        .collect()
+}
+
+impl Pages {
+    pub fn paint(&mut self, frame: &mut Frame) {
+        let area = frame.area();
+        let (width, height) = (area.width as usize, area.height as usize);
+        let labels = Page::ALL.iter().map(|page| wide(&page.label()) + 3);
+        let side = labels
+            .max()
+            .unwrap_or(0)
+            .clamp(SIDE, SIDE_MOST)
+            .min(width / 3);
+        let foot = self.foot(width);
+        let top = height.saturating_sub(foot.len());
+        let body = width.saturating_sub(side + 2);
+        put(frame, self.side(side, top), [0, 0, side, top]);
+        let wall = |_| Line::from(dim("│"));
+        put(frame, (0..top).map(wall).collect(), [side, 0, 1, top]);
+        let lines = self.body(body, top);
+        put(frame, lines, [side + 2, 0, body, top]);
+        put(frame, foot, [0, top, width, height - top]);
+    }
+
+    fn side(&self, width: usize, height: usize) -> Lines {
+        let mut lines = vec![Line::from(bold(t("Software", &[]))), Line::default()];
+        let held = self.zone == Zone::Pages;
+        for page in Page::ALL {
+            let word = match page {
+                Page::Running => self.desk.word(),
+                _ => String::new(),
+            };
+            let room = width.saturating_sub(3 + wide(&word) + usize::from(!word.is_empty()));
+            let label = cut(&page.label(), room);
+            let current = self.desk.page == page;
+            lines.push(match (current, held) {
+                (true, true) => {
+                    let label = pad(&format!(" {label}"), width.saturating_sub(1));
+                    Line::from(vec![Span::raw(">"), flip(label)])
+                }
+                (true, _) => {
+                    Line::from(vec![Span::raw("> "), bold(label), dim(format!(" {word}"))])
+                }
+                (false, _) => Line::from(vec![
+                    Span::raw(format!("  {label}")),
+                    dim(format!(" {word}")),
+                ]),
+            });
+        }
+        lines.truncate(height);
+        lines
+    }
+
+    fn title(&self, title: &str, place: String, width: usize) -> Line<'static> {
+        let room = width.saturating_sub(wide(&place) + 2);
+        let title = cut(title, room);
+        let blank = width.saturating_sub(wide(&title) + wide(&place));
+        Line::from(vec![bold(title), Span::raw(" ".repeat(blank)), dim(place)])
+    }
+
+    fn body(&mut self, width: usize, height: usize) -> Lines {
+        let (title, help) = self.desk.head();
+        let help = wrap(&help, width).into_iter();
+        let mut lines: Lines = help.map(|line| Line::from(dim(line))).collect();
+        lines.push(Line::default());
+        let held = matches!(self.zone, Zone::Rows);
+        let room = height.saturating_sub(lines.len() + 1);
+        let place = self.list.place(width, room);
+        lines.insert(0, self.title(&title, place, width));
+        lines.extend(self.list.draw(&self.desk, held, width, room));
+        lines
+    }
+
+    fn hints(&self) -> Vec<Hint> {
+        let mut hints = match self.zone {
+            Zone::Rows => vec![("Up Down", t("move", &[]))],
+            Zone::Pages => vec![("Up Down", t("pages", &[])), ("Enter", t("open", &[]))],
+        };
+        hints.push(("Tab", t("next", &[])));
+        hints.push(("Esc", t("close", &[])));
+        hints
+    }
+
+    fn foot(&self, width: usize) -> Lines {
+        let mut lines = vec![Line::default()];
+        lines.extend(hinted(&self.hints(), width));
+        lines
+    }
+}

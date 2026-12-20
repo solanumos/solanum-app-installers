@@ -10,3 +10,5 @@ solanum-common = { workspace = true, features = ["tui"] }
 software-core.workspace = true
 libc.workspace = true
 serde_json.workspace = true
+ratatui.workspace = true
+crossterm.workspace = true
