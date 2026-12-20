@@ -1,22 +1,28 @@
+mod changes;
 mod lists;
+mod run;
 mod terminal;
 mod yours;
 
 use std::env;
 use std::process::ExitCode;
 
-use solanum_common::log;
 use solanum_common::words::{self, t};
+use solanum_common::{events, log};
 
 const USAGE: &str = "usage: solanum-software list [PAGE] [--installed] [--json]
        solanum-software search WORDS... [--json]
        solanum-software show THING [--json]
+       solanum-software install THING... [--yes] [--events]
+       solanum-software remove THING... [--yes] [--events]
+       solanum-software queue [install:THING | remove:THING]... [--yes] [--events]
 
 A PAGE is apps, installed, debian, flathub, packages, tools, extras or web. A THING
 is one of Solanum's picks (gimp), a dev tool or an extra (docker, gaming), a Debian
 package or a Flathub app's ID. app:, tool:, extra:, package: or flatpak: before it
-says which one you mean.";
-const OPTIONS: [&str; 3] = ["--json", "--installed", "--help"];
+says which one you mean. install and remove say what goes along, and ask first when
+something you didn't name would go; --yes goes ahead without asking.";
+const OPTIONS: [&str; 5] = ["--json", "--events", "--yes", "--installed", "--help"];
 const REFUSED: u8 = 2;
 
 pub type Done = Result<ExitCode, String>;
@@ -24,6 +30,8 @@ pub type Done = Result<ExitCode, String>;
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Options {
     pub json: bool,
+    pub events: bool,
+    pub yes: bool,
     pub installed: bool,
 }
 
@@ -32,6 +40,7 @@ fn split(all: impl Iterator<Item = String>) -> Result<(Vec<String>, Vec<String>)
     for arg in all {
         let arg = match arg.as_str() {
             "-h" if !ended => "--help".to_string(),
+            "-y" if !ended => "--yes".to_string(),
             _ => arg,
         };
         if ended || !arg.starts_with('-') || arg.len() == 1 {
@@ -53,9 +62,11 @@ fn usage() -> ExitCode {
 }
 
 fn fits(words: &[&str], options: &[String]) -> bool {
+    let changes = matches!(words, ["install" | "remove" | "queue", _, ..]);
     let told = matches!(words, ["list" | "search" | "show", ..] | [_]);
     options.iter().all(|option| match option.as_str() {
         "--json" => told,
+        "--events" | "--yes" => changes,
         "--installed" => words.first() == Some(&"list"),
         _ => false,
     })
@@ -67,6 +78,10 @@ fn act(words: &[&str], options: Options) -> Option<Done> {
         ["list", page] => lists::page(page, options),
         ["search", words @ ..] if !words.is_empty() => lists::search(&words.join(" "), options),
         ["show", thing] => lists::show(thing, options),
+        [act @ ("install" | "remove"), things @ ..] if !things.is_empty() => {
+            changes::ask(act, things, options)
+        }
+        ["queue", changes @ ..] if !changes.is_empty() => changes::queue(changes, options),
         _ => return None,
     })
 }
@@ -93,10 +108,16 @@ fn main() -> ExitCode {
     }
     let chosen = Options {
         json: has("--json"),
+        events: has("--events"),
+        yes: has("--yes"),
         installed: has("--installed"),
     };
     match act(&words, chosen) {
         Some(Ok(code)) => code,
+        Some(Err(why)) if chosen.events => {
+            events::send(&events::Event::new(events::Kind::Fail, &why));
+            ExitCode::FAILURE
+        }
         Some(Err(why)) => {
             eprintln!("solanum-software: {why}");
             ExitCode::FAILURE
