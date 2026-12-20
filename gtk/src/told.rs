@@ -6,6 +6,7 @@ use software_core::job::Job;
 use software_core::model::Told;
 use software_core::pages::Page;
 use solanum_common::events::Event;
+use solanum_common::look::gtk::prelude::*;
 use solanum_common::status::Status;
 use solanum_common::words::t;
 
@@ -109,9 +110,14 @@ impl Window {
     }
 
     fn said(self: &Rc<Self>, said: Result<String, String>) {
+        let added = self.adding.take().filter(|_| said.is_ok());
         match said {
             Ok(text) => self.notice.say(Status::Pass, &text),
             Err(why) => self.notice.say(Status::Fail, &why),
+        }
+        if added.is_some() && self.form.root.is_visible() {
+            self.aim.replace(added);
+            self.close_form();
         }
         self.load();
     }

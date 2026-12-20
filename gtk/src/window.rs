@@ -14,6 +14,7 @@ use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::gtk::{self, gdk, glib};
 use solanum_common::words::t;
 
+use crate::form::Form;
 use crate::frame::{Frame, Moved};
 use crate::icons::Icons;
 use crate::list::{List, Pressed};
@@ -30,12 +31,14 @@ pub struct Window {
     pub list: Rc<List>,
     pub pane: Pane,
     pub icons: Icons,
+    pub form: Rc<Form>,
     pub notice: Notice,
     pub model: Model,
     pub page: Cell<Page>,
     pub view: Cell<View>,
     pub ready: Cell<bool>,
     pub aim: RefCell<Option<String>>,
+    pub adding: RefCell<Option<String>>,
     places: RefCell<HashMap<Page, Entry>>,
     shown: RefCell<(Option<Page>, String)>,
     pub job: RefCell<Option<Job>>,
@@ -66,12 +69,14 @@ impl Window {
             list: List::new(icons.clone()),
             pane: Pane::new(icons.clone()),
             icons,
+            form: Form::new(),
             notice: Notice::new(),
             model,
             page: Cell::new(Page::Apps),
             view: Cell::default(),
             ready: Cell::new(false),
             aim: RefCell::default(),
+            adding: RefCell::default(),
             places: RefCell::default(),
             shown: RefCell::default(),
             job: RefCell::default(),
@@ -92,6 +97,7 @@ impl Window {
         self.middle.append(&self.pane.root);
         let body = &self.frame.body;
         body.append(&self.middle);
+        body.append(&self.form.root);
         self.frame.foot.append(&self.notice.root);
         self.window.set_child(Some(&self.frame.root));
         self.frame.select(Some(Page::Apps));
@@ -108,6 +114,12 @@ impl Window {
         self.list.on_press(move |pressed| {
             if let Some(window) = window.upgrade() {
                 window.pressed(pressed);
+            }
+        });
+        let window = Rc::downgrade(self);
+        self.form.on_end(move |wanted| {
+            if let Some(window) = window.upgrade() {
+                window.add_site(wanted);
             }
         });
         let window = Rc::downgrade(self);
@@ -159,9 +171,10 @@ impl Window {
         self.window.add_controller(keys);
     }
 
-    fn zones(&self) -> [gtk::Widget; 3] {
+    fn zones(&self) -> [gtk::Widget; 4] {
         [
             self.list.root.clone().upcast(),
+            self.form.root.clone().upcast(),
             self.pane.root.clone().upcast(),
             self.frame.side.clone().upcast(),
         ]
@@ -210,7 +223,9 @@ impl Window {
     }
 
     fn leave(self: &Rc<Self>) {
-        if !self.frame.query().is_empty() {
+        if self.form.root.is_visible() {
+            self.add_site(None);
+        } else if !self.frame.query().is_empty() {
             self.frame.clear();
             self.load();
             self.enter();
@@ -236,6 +251,8 @@ impl Window {
     pub fn show(self: &Rc<Self>, page: Page) {
         self.remember();
         self.page.set(page);
+        self.form.close();
+        self.middle.set_visible(true);
         self.frame.select(Some(page));
         self.frame.clear();
         self.load();
@@ -252,6 +269,18 @@ impl Window {
     pub fn go(self: &Rc<Self>, page: Page, thing: Option<&str>) {
         self.aim.replace(thing.map(str::to_string));
         self.show(page);
+        self.enter();
+    }
+
+    pub fn open_form(&self) {
+        self.middle.set_visible(false);
+        self.form.open();
+        self.hint();
+    }
+
+    pub fn close_form(self: &Rc<Self>) {
+        self.form.close();
+        self.middle.set_visible(true);
         self.enter();
     }
 
@@ -334,6 +363,7 @@ impl Window {
         let entry = self.list.current();
         let searching = !self.frame.query().is_empty();
         let mut pairs: Vec<keys::Hint> = match () {
+            _ if self.form.root.is_visible() => vec![("Enter", t("add it", &[]))],
             _ if self.frame.listing() => {
                 vec![("Up Down", t("pages", &[])), ("Enter", t("open", &[]))]
             }
@@ -348,7 +378,11 @@ impl Window {
         if self.list.held() {
             pairs.push(("", t("type to search", &[])));
         }
-        let leaves = if searching { "clear" } else { "close" };
+        let leaves = match self.form.root.is_visible() {
+            true => "go back",
+            false if searching => "clear",
+            false => "close",
+        };
         pairs.push(("Esc", t(leaves, &[])));
         self.frame.hint(&pairs);
     }

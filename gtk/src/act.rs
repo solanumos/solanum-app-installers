@@ -9,6 +9,7 @@ use solanum_common::status::Status;
 use solanum_common::words::t;
 
 use crate::ask::{self, Question};
+use crate::form::Wanted;
 use crate::window::Window;
 
 impl Window {
@@ -19,8 +20,7 @@ impl Window {
         }
         self.pane.show(entry.as_ref());
         let mut actions = entry.as_ref().map(Entry::actions).unwrap_or_default();
-        actions
-            .retain(|action| !matches!(action.does, Does::Change(_) | Does::AddSite | Does::Stop));
+        actions.retain(|action| !matches!(action.does, Does::Change(_) | Does::Stop));
         let window = Rc::downgrade(self);
         let lost = self.pane.offer(&actions, move |at| {
             if let Some(window) = window.upgrade() {
@@ -81,6 +81,7 @@ impl Window {
                 largest_first,
                 ..self.view.get()
             }),
+            Does::AddSite => self.open_form(),
             Does::OpenSite(slug) => self.model.ask(Ask::OpenSite(slug)),
             Does::RemoveSite(name) => self.model.ask(Ask::RemoveSite(name)),
             Does::Database(care, name) => self.model.ask(Ask::Database(care, name)),
@@ -89,12 +90,25 @@ impl Window {
                 self.notice
                     .say(Status::Pass, &t("The address is copied", &[]));
             }
-            Does::Change(_) | Does::AddSite | Does::Stop => {}
+            Does::Change(_) | Does::Stop => {}
         }
     }
 
     fn look_by(self: &Rc<Self>, view: View) {
         self.view.set(view);
         self.load();
+    }
+
+    pub fn add_site(self: &Rc<Self>, wanted: Option<Wanted>) {
+        let Some(Wanted {
+            name,
+            address,
+            icon,
+        }) = wanted
+        else {
+            return self.close_form();
+        };
+        self.adding.replace(Some(name.clone()));
+        self.model.ask(Ask::AddSite(name, address, icon));
     }
 }
