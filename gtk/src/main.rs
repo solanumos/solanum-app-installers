@@ -13,6 +13,7 @@ mod running;
 mod sheet;
 mod shot;
 mod told;
+mod tray;
 mod window;
 
 use std::cell::RefCell;

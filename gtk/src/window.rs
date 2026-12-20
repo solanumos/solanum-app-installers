@@ -9,6 +9,7 @@ use software_core::keys;
 use software_core::lists::View;
 use software_core::model::{Ask, Model};
 use software_core::pages::Page;
+use software_core::queue::Marks;
 use solanum_common::log;
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::gtk::{self, gdk, glib};
@@ -21,6 +22,7 @@ use crate::list::{List, Pressed};
 use crate::notice::Notice;
 use crate::pane::Pane;
 use crate::running::Running;
+use crate::tray::Tray;
 
 const WIDE: i32 = 1180;
 const HIGH: i32 = 720;
@@ -35,7 +37,9 @@ pub struct Window {
     pub running: Running,
     pub form: Rc<Form>,
     pub notice: Notice,
+    pub tray: Tray,
     pub model: Model,
+    pub marks: Rc<RefCell<Marks>>,
     pub page: Cell<Page>,
     pub view: Cell<View>,
     pub ready: Cell<bool>,
@@ -68,17 +72,20 @@ impl Window {
         let window = gtk::ApplicationWindow::new(app);
         window.set_title(Some(&t("Software", &[])));
         window.set_default_size(WIDE, HIGH);
+        let marks = Rc::new(RefCell::new(Marks::default()));
         let icons = Icons::default();
         let window = Rc::new(Window {
             window,
             frame: Frame::new(),
-            list: List::new(icons.clone()),
+            list: List::new(marks.clone(), icons.clone()),
             pane: Pane::new(icons.clone()),
             icons,
             running: Running::new(),
             form: Form::new(),
             notice: Notice::new(),
+            tray: Tray::new(),
             model,
+            marks,
             page: Cell::new(Page::Apps),
             view: Cell::default(),
             ready: Cell::new(false),
@@ -111,8 +118,10 @@ impl Window {
         body.append(&self.middle);
         body.append(&self.form.root);
         self.frame.foot.append(&self.notice.root);
+        self.frame.foot.append(&self.tray.root);
         self.window.set_child(Some(&self.frame.root));
         self.running.show(None);
+        self.tray.show(&[]);
         self.frame.select(Some(Page::Apps));
     }
 
@@ -145,6 +154,18 @@ impl Window {
         self.running.stop.connect_clicked(move |_| {
             if let Some(window) = window.upgrade() {
                 window.stop();
+            }
+        });
+        let window = Rc::downgrade(self);
+        self.tray.run.connect_clicked(move |_| {
+            if let Some(window) = window.upgrade() {
+                window.run_marked();
+            }
+        });
+        let window = Rc::downgrade(self);
+        self.tray.clear.connect_clicked(move |_| {
+            if let Some(window) = window.upgrade() {
+                window.unmark();
             }
         });
     }
@@ -190,12 +211,13 @@ impl Window {
         self.window.add_controller(keys);
     }
 
-    fn zones(&self) -> [gtk::Widget; 5] {
+    fn zones(&self) -> [gtk::Widget; 6] {
         [
             self.list.root.clone().upcast(),
             self.form.root.clone().upcast(),
             self.running.root.clone().upcast(),
             self.pane.root.clone().upcast(),
+            self.tray.root.clone().upcast(),
             self.frame.side.clone().upcast(),
         ]
     }
@@ -384,6 +406,7 @@ impl Window {
 
     pub fn hint(&self) {
         let entry = self.list.current();
+        let marked = self.marks.borrow().all().len();
         let searching = !self.frame.query().is_empty();
         let mut pairs: Vec<keys::Hint> = match () {
             _ if self.form.root.is_visible() => vec![("Enter", t("add it", &[]))],
@@ -391,7 +414,7 @@ impl Window {
                 vec![("Up Down", t("pages", &[])), ("Enter", t("open", &[]))]
             }
             _ if self.frame.typing() => vec![("Down", t("results", &[]))],
-            _ if self.list.held() => keys::hints(entry.as_ref(), 0),
+            _ if self.list.held() => keys::hints(entry.as_ref(), marked),
             _ => vec![("Enter", t("press", &[]))],
         };
         if self.list.held() && self.pane.root.is_visible() && self.pane.shot.any() {
@@ -413,10 +436,18 @@ impl Window {
     pub fn pressed(self: &Rc<Self>, pressed: Pressed) {
         match pressed {
             Pressed::Moved => self.looked(),
+            Pressed::Enter if !self.marks.borrow().all().is_empty() && self.on_item() => {
+                self.run_marked();
+            }
             Pressed::Enter => self.act(0),
+            Pressed::Mark => self.mark(),
             Pressed::Remove => self.remove(),
             Pressed::Turn(step) if self.pane.root.is_visible() => self.pane.shot.turn(step),
             Pressed::Turn(_) => {}
         }
+    }
+
+    fn on_item(&self) -> bool {
+        matches!(self.list.current(), Some(Entry::Item(_)))
     }
 }

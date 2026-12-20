@@ -3,8 +3,9 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::thread;
 
-use software_core::change::Kind;
+use software_core::change::{Act, Kind};
 use software_core::items::Entry;
+use software_core::queue::Marks;
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::gtk::{self, gdk, glib};
 use solanum_common::words::t;
@@ -20,6 +21,7 @@ const MANY: usize = 2000;
 pub enum Pressed {
     Moved,
     Enter,
+    Mark,
     Remove,
     Turn(i32),
 }
@@ -34,6 +36,7 @@ pub struct List {
     entries: RefCell<Vec<Entry>>,
     headings: RefCell<HashMap<usize, String>>,
     rows: RefCell<HashMap<gtk::ListItem, Rc<Row>>>,
+    marks: Rc<RefCell<Marks>>,
     mixed: Cell<bool>,
     icons: Icons,
     quiet: Cell<bool>,
@@ -64,10 +67,10 @@ fn retire(entries: Vec<Entry>) {
     }
 }
 
-fn described(heading: &str, entry: &Entry) -> String {
-    let face = entry.face(None);
+fn described(heading: &str, entry: &Entry, marked: Option<Act>) -> String {
+    let face = entry.face(marked);
     let state = match entry {
-        Entry::Item(item) => item.state(),
+        Entry::Item(item) if marked.is_none() => item.state(),
         _ => face.badge,
     };
     let said = [heading.to_string(), face.detail, face.from, state];
@@ -76,7 +79,7 @@ fn described(heading: &str, entry: &Entry) -> String {
 }
 
 impl List {
-    pub fn new(icons: Icons) -> Rc<List> {
+    pub fn new(marks: Rc<RefCell<Marks>>, icons: Icons) -> Rc<List> {
         let lines = Lines::default();
         let picks = gtk::SingleSelection::new(Some(lines.clone()));
         picks.set_autoselect(false);
@@ -98,6 +101,7 @@ impl List {
             entries: RefCell::default(),
             headings: RefCell::default(),
             rows: RefCell::default(),
+            marks,
             mixed: Cell::new(false),
             icons,
             quiet: Cell::new(false),
@@ -137,6 +141,18 @@ impl List {
     fn set_up(self: &Rc<Self>, item: &gtk::ListItem) {
         let row = Rc::new(Row::new());
         item.set_child(Some(&row.root));
+        let click = gtk::GestureClick::new();
+        let (list, own) = (Rc::downgrade(self), item.downgrade());
+        click.connect_pressed(move |click, _, _, _| {
+            if let (Some(list), Some(item)) = (list.upgrade(), own.upgrade()) {
+                click.set_state(gtk::EventSequenceState::Claimed);
+                list.go(item.position() as usize, true);
+                list.hear(Pressed::Mark);
+            }
+        });
+        if let Some(around) = row.check.parent() {
+            around.add_controller(click);
+        }
         self.rows.borrow_mut().insert(item.clone(), row);
     }
 
@@ -148,7 +164,12 @@ impl List {
         };
         let headings = self.headings.borrow();
         let heading = headings.get(&at).map_or("", String::as_str);
-        let face = entry.face(None);
+        let marked = match entry {
+            Entry::Item(found) => self.marks.borrow().of(&found.key),
+            _ => None,
+        };
+        let face = entry.face(marked);
+        row.check.set_active(marked.is_some());
         row.head(heading);
         let pick = matches!(entry, Entry::Item(found) if found.key.kind == Kind::App);
         row.show(entry, &face, pick || self.mixed.get(), &self.icons);
@@ -157,7 +178,7 @@ impl List {
         item.set_activatable(chosen);
         item.set_focusable(chosen);
         item.set_accessible_label(&face.name);
-        item.set_accessible_description(&described(heading, entry));
+        item.set_accessible_description(&described(heading, entry, marked));
     }
 
     pub fn redraw(&self) {
@@ -209,6 +230,7 @@ impl List {
             gdk::Key::Page_Down | gdk::Key::KP_Page_Down => self.step(FAR),
             gdk::Key::Home | gdk::Key::KP_Home => self.step(isize::MIN),
             gdk::Key::End | gdk::Key::KP_End => self.step(isize::MAX),
+            gdk::Key::space => self.hear(Pressed::Mark),
             gdk::Key::Delete | gdk::Key::KP_Delete => self.hear(Pressed::Remove),
             gdk::Key::Left | gdk::Key::KP_Left => self.hear(Pressed::Turn(-1)),
             gdk::Key::Right | gdk::Key::KP_Right => self.hear(Pressed::Turn(1)),

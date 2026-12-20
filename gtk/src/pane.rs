@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use software_core::actions::Action;
+use software_core::change::Act;
 use software_core::history::Did;
 use software_core::items::{Details, Entry, Item};
 use software_core::sizes::{listed, size};
@@ -157,7 +158,7 @@ impl Pane {
         }
     }
 
-    pub fn show(&self, entry: Option<&Entry>) {
+    pub fn show(&self, entry: Option<&Entry>, marked: Option<Act>) {
         let item = match entry {
             Some(Entry::Item(item)) => Some(item),
             _ => None,
@@ -166,7 +167,7 @@ impl Pane {
         if let Some(item) = item {
             self.icon.show(item, &self.icons);
         }
-        let face = entry.map(|entry| entry.face(None)).unwrap_or_default();
+        let face = entry.map(|entry| entry.face(marked)).unwrap_or_default();
         self.name.set_text(&face.name);
         say(&self.detail, &face.detail);
         let facts = item.map(|item| item.facts(&Details::default()));

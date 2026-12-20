@@ -12,6 +12,7 @@ const SIZE: i32 = 32;
 
 pub struct Row {
     pub root: gtk::Box,
+    pub check: gtk::CheckButton,
     heading: gtk::Label,
     note: gtk::Label,
     line: gtk::Box,
@@ -48,6 +49,11 @@ impl Row {
         note.set_wrap(true);
         let line = gtk::Box::new(gtk::Orientation::Horizontal, 16);
         line.add_css_class("line");
+        let check = gtk::CheckButton::builder()
+            .focusable(false)
+            .can_target(false)
+            .valign(gtk::Align::Center)
+            .build();
         let mark = Mark::new(Status::NotRun);
         mark.widget().set_valign(gtk::Align::Center);
         let icon = Icon::new(SIZE);
@@ -62,6 +68,10 @@ impl Row {
         text.append(&title);
         text.append(&detail);
         let badge = caption("", "word");
+        let boxed = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        boxed.add_css_class("check");
+        boxed.append(&check);
+        line.append(&boxed);
         line.append(mark.widget());
         line.append(&icon.image);
         line.append(&text);
@@ -71,6 +81,7 @@ impl Row {
         root.append(&line);
         Row {
             root,
+            check,
             heading,
             note,
             line,
@@ -117,6 +128,9 @@ impl Row {
             false => self.line.remove_css_class("critical"),
         }
         self.icon.image.set_visible(item.is_some());
+        if let Some(parent) = self.check.parent() {
+            parent.set_visible(item.is_some());
+        }
         if let Some(item) = item {
             self.icon.show(item, icons);
         }

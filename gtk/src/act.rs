@@ -7,6 +7,7 @@ use software_core::job::Named;
 use software_core::lists::View;
 use software_core::model::Ask;
 use software_core::preview::{Preview, go, sum};
+use solanum_common::look::gtk;
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::status::Status;
 use solanum_common::words::t;
@@ -22,10 +23,14 @@ fn tokens(changes: &[Named]) -> Vec<Change> {
 impl Window {
     pub fn looked(self: &Rc<Self>) {
         let entry = self.list.current().filter(Entry::chosen);
-        if let Some(Entry::Item(item)) = &entry {
-            self.model.ask(Ask::Details(item.key.clone()));
-        }
-        self.pane.show(entry.as_ref());
+        let marked = match &entry {
+            Some(Entry::Item(item)) => {
+                self.model.ask(Ask::Details(item.key.clone()));
+                self.marks.borrow().of(&item.key)
+            }
+            _ => None,
+        };
+        self.pane.show(entry.as_ref(), marked);
         let mut actions = entry.as_ref().map(Entry::actions).unwrap_or_default();
         if self.job.borrow().as_ref().is_some_and(|job| job.stopping) {
             actions.retain(|action| action.does != Does::Stop);
@@ -122,6 +127,44 @@ impl Window {
         self.model.ask(Ask::AddSite(name, address, icon));
     }
 
+    pub fn mark(self: &Rc<Self>) {
+        let Some(entry) = self.list.current() else {
+            return;
+        };
+        let Entry::Item(item) = &entry else {
+            if entry.switch() {
+                self.act(0);
+            }
+            return;
+        };
+        self.marks.borrow_mut().toggle(item);
+        let marked = self.marks.borrow().of(&item.key);
+        let said = match marked {
+            Some(act) => item.badge(Some(act)),
+            None => t("Not marked", &[]),
+        };
+        let root = &self.list.root;
+        root.announce(&said, gtk::AccessibleAnnouncementPriority::Medium);
+        self.marked();
+    }
+
+    pub fn unmark(self: &Rc<Self>) {
+        self.marks.borrow_mut().clear();
+        self.marked();
+        self.enter();
+    }
+
+    fn marked(self: &Rc<Self>) {
+        self.tray.show(self.marks.borrow().all());
+        self.list.redraw();
+        self.hint();
+    }
+
+    pub fn run_marked(self: &Rc<Self>) {
+        let marked = self.marks.borrow().all().to_vec();
+        self.preview(marked);
+    }
+
     fn preview(self: &Rc<Self>, changes: Vec<Named>) {
         if changes.is_empty() {
             return;
@@ -161,6 +204,8 @@ impl Window {
 
     fn run(self: &Rc<Self>, changes: Vec<Named>, risk: Option<String>) {
         self.agreed.borrow_mut().extend(risk);
+        self.marks.borrow_mut().forget(&changes);
+        self.marked();
         self.going.set(!self.model.working());
         if !self.going.get() {
             let added = t("Added to the queue: %s", &[&sum(&changes)]);
