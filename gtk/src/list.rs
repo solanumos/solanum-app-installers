@@ -4,6 +4,7 @@ use std::rc::Rc;
 use std::thread;
 
 use software_core::change::{Act, Kind};
+use software_core::desk::Aim;
 use software_core::items::Entry;
 use software_core::queue::Marks;
 use solanum_common::look::gtk::prelude::*;
@@ -291,7 +292,7 @@ impl List {
         at.is_some()
     }
 
-    pub fn set(&self, entries: Vec<Entry>, mixed: bool, focus: bool, aim: impl Fn(&Entry) -> bool) {
+    pub fn set(&self, entries: Vec<Entry>, mixed: bool, focus: bool, aim: &Aim) {
         let (entries, headings) = folded(entries);
         self.headings.replace(headings);
         let alike = {
@@ -303,7 +304,7 @@ impl List {
         let count = entries.len();
         let at = entries
             .iter()
-            .position(|entry| entry.chosen() && aim(entry));
+            .position(|entry| entry.chosen() && aim.hits(entry));
         retire(self.entries.replace(entries));
         self.quiet.set(true);
         if alike {

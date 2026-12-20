@@ -1,5 +1,4 @@
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use software_core::desk::Desk;
@@ -40,10 +39,7 @@ pub struct Window {
     pub tray: Tray,
     pub desk: RefCell<Desk>,
     pub marks: Rc<RefCell<Marks>>,
-    pub aim: RefCell<Option<String>>,
     pub adding: RefCell<Option<String>>,
-    places: RefCell<HashMap<Page, Entry>>,
-    shown: RefCell<(Option<Page>, String)>,
     pub asked: RefCell<Vec<Named>>,
     pub agreed: RefCell<Vec<String>>,
     pub going: Cell<bool>,
@@ -81,10 +77,7 @@ impl Window {
             tray: Tray::new(),
             desk: RefCell::new(desk),
             marks,
-            aim: RefCell::default(),
             adding: RefCell::default(),
-            places: RefCell::default(),
-            shown: RefCell::default(),
             asked: RefCell::default(),
             agreed: RefCell::default(),
             going: Cell::new(false),
@@ -292,12 +285,11 @@ impl Window {
     }
 
     pub fn show(self: &Rc<Self>, page: Page) {
-        self.remember();
-        self.desk.borrow_mut().page = page;
+        self.desk.borrow_mut().turn(page, self.list.current());
         self.form.close();
         self.middle.set_visible(true);
         self.frame.select(Some(page));
-        self.clear();
+        self.frame.clear();
         self.load();
     }
 
@@ -306,16 +298,8 @@ impl Window {
         self.desk.borrow_mut().query.clear();
     }
 
-    fn remember(&self) {
-        let shown = self.shown.borrow();
-        let page = shown.0.filter(|_| shown.1.is_empty());
-        if let (Some(page), Some(entry)) = (page, self.list.current()) {
-            self.places.borrow_mut().insert(page, entry);
-        }
-    }
-
     pub fn go(self: &Rc<Self>, page: Page, thing: Option<&str>) {
-        self.aim.replace(thing.map(str::to_string));
+        self.desk.borrow_mut().thing = thing.map(str::to_string);
         self.show(page);
         self.enter();
     }
@@ -353,37 +337,23 @@ impl Window {
     }
 
     pub fn fill(self: &Rc<Self>, entries: Vec<Entry>) {
-        let (page, query, ready) = {
-            let desk = self.desk.borrow();
-            (desk.page, desk.query.clone(), desk.ready)
+        let current = self.list.current();
+        let (page, searching, aim) = {
+            let desk = &mut *self.desk.borrow_mut();
+            (desk.page, desk.searching(), desk.aim(current))
         };
-        let searching = !query.is_empty();
-        let now = (Some(page), query);
-        let again = self.shown.replace(now.clone()) == now;
-        let place = || self.places.borrow().get(&page).cloned();
-        let place = match self.list.current().filter(|_| again) {
-            None if !searching => place(),
-            current => current,
-        };
-        let aim = self.aim.borrow().clone();
         let entering = self.entering.get() && !searching;
         if entering && entries.iter().any(Entry::chosen) {
             self.entering.set(false);
         }
         let focus = self.list.held() || entering;
         let mixed = !searching && page == Page::Installed;
-        self.list.set(entries, mixed, focus, |entry| match &aim {
-            Some(word) => entry.named(word),
-            None => place.as_ref().is_some_and(|place| entry.same(place)),
-        });
+        self.list.set(entries, mixed, focus, &aim);
         let label = match searching {
             true => t("Search", &[]),
             false => page.label(),
         };
         self.list.name(&label);
-        if ready {
-            self.aim.take();
-        }
     }
 
     pub fn hint(&self) {

@@ -102,23 +102,29 @@ impl Window {
         }
     }
 
+    fn follow(&self, event: &Event) {
+        let on = self.list.current();
+        let desk = &mut *self.desk.borrow_mut();
+        let Some(job) = desk.job.as_mut() else {
+            return;
+        };
+        let before = job.token();
+        let followed = match (on, &before) {
+            (Some(entry), Some(token)) => entry.named(token),
+            _ => before.is_none(),
+        };
+        job.heard(event);
+        let after = job.token().filter(|_| followed && event.kind == Kind::Rule);
+        if after.is_some() && desk.page == Page::Running {
+            desk.thing = after;
+        }
+    }
+
     fn heard(self: &Rc<Self>, event: &Event) {
         if event.kind == Kind::Choose {
             return self.question(event);
         }
-        let page = self.desk.borrow().page;
-        if let Some(job) = self.desk.borrow_mut().job.as_mut() {
-            let before = job.token();
-            let followed = match (self.list.current(), &before) {
-                (Some(entry), Some(token)) => entry.named(token),
-                _ => before.is_none(),
-            };
-            job.heard(event);
-            let after = job.token().filter(|_| followed && event.kind == Kind::Rule);
-            if after.is_some() && page == Page::Running {
-                self.aim.replace(after);
-            }
-        }
+        self.follow(event);
         match event.kind {
             Kind::Rule | Kind::Result | Kind::Fail | Kind::Note => self.went_on(),
             _ => self.running.show(self.desk.borrow().job.as_ref()),
@@ -157,7 +163,7 @@ impl Window {
         let failed = |piece: &&Piece| piece.status == Status::Fail;
         let failed = job.pieces.iter().find(failed);
         if let Some(piece) = failed.filter(|_| page == Page::Running) {
-            self.aim.replace(Some(piece.change.to_string()));
+            self.desk.borrow_mut().thing = Some(piece.change.to_string());
         }
         self.desk.borrow_mut().job = Some(job);
         self.went_on();
@@ -177,7 +183,7 @@ impl Window {
             Err(why) => self.notice.say(Status::Fail, &why),
         }
         if added.is_some() && self.form.root.is_visible() {
-            self.aim.replace(added);
+            self.desk.borrow_mut().thing = added;
             self.close_form();
         }
         self.load();

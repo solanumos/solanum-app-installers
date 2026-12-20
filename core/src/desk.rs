@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::io;
 
 use solanum_common::words::t;
@@ -13,11 +14,31 @@ pub struct Desk {
     pub model: Model,
     pub page: Page,
     pub query: String,
+    pub thing: Option<String>,
     pub view: View,
     pub ready: bool,
     pub job: Option<Job>,
     pub waiting: Vec<Named>,
     pub past: Vec<Past>,
+    places: HashMap<Page, Entry>,
+    shown: Option<(Page, String)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Aim {
+    Nothing,
+    Named(String),
+    Same(Entry),
+}
+
+impl Aim {
+    pub fn hits(&self, entry: &Entry) -> bool {
+        match self {
+            Aim::Nothing => false,
+            Aim::Named(word) => entry.named(word),
+            Aim::Same(before) => entry.same(before),
+        }
+    }
 }
 
 impl Desk {
@@ -28,11 +49,14 @@ impl Desk {
             model,
             page: Page::Apps,
             query: String::new(),
+            thing: None,
             view: View::default(),
             ready: false,
             job: None,
             waiting: Vec::new(),
             past: Vec::new(),
+            places: HashMap::new(),
+            shown: None,
         })
     }
 
@@ -42,6 +66,31 @@ impl Desk {
 
     pub fn on(&self, page: Page) -> bool {
         self.page == page && !self.searching()
+    }
+
+    pub fn turn(&mut self, page: Page, on: Option<Entry>) {
+        let shown = self.shown.as_ref().filter(|(_, query)| query.is_empty());
+        if let (Some((before, _)), Some(entry)) = (shown, on) {
+            self.places.insert(*before, entry);
+        }
+        self.page = page;
+        self.query.clear();
+    }
+
+    pub fn aim(&mut self, on: Option<Entry>) -> Aim {
+        let now = Some((self.page, self.query.clone()));
+        let again = self.shown == now;
+        self.shown = now;
+        let left = self.places.get(&self.page).filter(|_| !self.searching());
+        let before = on.filter(|_| again).or_else(|| left.cloned());
+        let aim = match &self.thing {
+            Some(word) => Aim::Named(word.clone()),
+            None => before.map_or(Aim::Nothing, Aim::Same),
+        };
+        if self.ready {
+            self.thing = None;
+        }
+        aim
     }
 
     pub fn head(&self) -> (String, String) {
