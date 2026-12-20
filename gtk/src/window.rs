@@ -101,6 +101,12 @@ impl Window {
                 window.pressed(pressed);
             }
         });
+        let window = Rc::downgrade(self);
+        self.pane.shot.on_want(move |url| {
+            if let Some(window) = window.upgrade() {
+                window.model.ask(Ask::Shot(url));
+            }
+        });
     }
 
     fn watch(self: &Rc<Self>) {
@@ -323,6 +329,9 @@ impl Window {
             _ if self.list.held() => vec![("Up Down", t("move", &[]))],
             _ => vec![("Enter", t("press", &[]))],
         };
+        if self.list.held() && self.pane.root.is_visible() && self.pane.shot.any() {
+            pairs.push(("Left Right", t("screenshots", &[])));
+        }
         pairs.push(("Tab", t("next", &[])));
         if self.list.held() {
             pairs.push(("", t("type to search", &[])));
@@ -335,6 +344,8 @@ impl Window {
     pub fn pressed(self: &Rc<Self>, pressed: Pressed) {
         match pressed {
             Pressed::Moved => self.looked(),
+            Pressed::Turn(step) if self.pane.root.is_visible() => self.pane.shot.turn(step),
+            Pressed::Turn(_) => {}
         }
     }
 }

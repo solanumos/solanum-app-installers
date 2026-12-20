@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use software_core::history::Did;
 use software_core::items::{Details, Entry, Item};
 use software_core::sizes::{listed, size};
@@ -8,12 +10,14 @@ use solanum_common::words::t;
 
 use crate::icons::{Icon, Icons};
 use crate::row::{caption, say};
+use crate::shot::Shot;
 
 const WIDE: i32 = 340;
 const BIG: i32 = 56;
 
 pub struct Pane {
     pub root: gtk::ScrolledWindow,
+    pub shot: Rc<Shot>,
     icon: Icon,
     icons: Icons,
     name: gtk::Label,
@@ -105,15 +109,17 @@ impl Pane {
         let (about, holds) = (wrapped("about"), wrapped("help"));
         let command = wrapped("code");
         command.set_selectable(true);
+        let shot = Shot::new();
         let address = caption("", "address");
         let home = home(&address);
         let column = gtk::Box::new(gtk::Orientation::Vertical, 16);
         column.add_css_class("pane");
-        let parts: [&gtk::Widget; 7] = [
+        let parts: [&gtk::Widget; 8] = [
             head.upcast_ref(),
             facts.upcast_ref(),
             maker.upcast_ref(),
             command.upcast_ref(),
+            shot.root.upcast_ref(),
             about.upcast_ref(),
             holds.upcast_ref(),
             home.upcast_ref(),
@@ -127,6 +133,7 @@ impl Pane {
             .build();
         Pane {
             root,
+            shot,
             icon,
             icons,
             name,
@@ -172,6 +179,9 @@ impl Pane {
             }
             _ => {}
         }
+        if item.is_none() {
+            self.shot.offer(&[]);
+        }
     }
 
     pub fn fill(&self, item: &Item, details: &Details) {
@@ -181,5 +191,6 @@ impl Pane {
         say(&self.holds, &holds(item, details));
         self.address.set_text(&details.homepage);
         self.home.set_visible(!details.homepage.is_empty());
+        self.shot.offer(&details.shots);
     }
 }

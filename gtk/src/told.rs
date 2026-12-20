@@ -25,6 +25,7 @@ impl Window {
                 self.past.replace(past);
                 self.load();
             }
+            Told::Shot(url, shot) => self.pane.shot.came(url, shot),
             _ => {}
         }
     }

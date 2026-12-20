@@ -7,6 +7,7 @@ mod list;
 mod pane;
 mod row;
 mod sheet;
+mod shot;
 mod told;
 mod window;
 

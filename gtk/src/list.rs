@@ -19,6 +19,7 @@ const MANY: usize = 2000;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pressed {
     Moved,
+    Turn(i32),
 }
 
 type Heard = Rc<dyn Fn(Pressed)>;
@@ -200,6 +201,8 @@ impl List {
             gdk::Key::Page_Down | gdk::Key::KP_Page_Down => self.step(FAR),
             gdk::Key::Home | gdk::Key::KP_Home => self.step(isize::MIN),
             gdk::Key::End | gdk::Key::KP_End => self.step(isize::MAX),
+            gdk::Key::Left | gdk::Key::KP_Left => self.hear(Pressed::Turn(-1)),
+            gdk::Key::Right | gdk::Key::KP_Right => self.hear(Pressed::Turn(1)),
             _ => return false,
         }
         true
