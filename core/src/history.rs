@@ -1,3 +1,4 @@
+use std::ffi::CStr;
 use std::fs;
 use std::io;
 use std::path::PathBuf;
@@ -7,15 +8,25 @@ use serde::{Deserialize, Serialize};
 use solanum_common::paths;
 use solanum_common::status::Status;
 
+use crate::change::Change;
 use crate::job::{Job, Piece};
 
 const MOST: usize = 50;
+const FORMAT: &CStr = c"%Y-%m-%d %H:%M";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Outcome {
+    Done,
+    Failed,
+    NotRun,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Did {
     pub change: String,
     pub name: String,
-    pub outcome: String,
+    pub outcome: Outcome,
     pub why: String,
 }
 
@@ -29,23 +40,52 @@ fn file() -> PathBuf {
     paths::state().join("software/jobs.json")
 }
 
+impl Outcome {
+    pub fn status(self) -> Status {
+        match self {
+            Outcome::Done => Status::Pass,
+            Outcome::Failed => Status::Fail,
+            Outcome::NotRun => Status::NotRun,
+        }
+    }
+}
+
 impl Did {
     fn of(piece: &Piece) -> Did {
-        let failed = piece
-            .steps
-            .iter()
-            .rev()
-            .find(|step| step.status == Status::Fail);
-        let outcome = match piece.status {
-            Status::Pass => "done",
-            Status::Fail => "failed",
-            _ => "not-run",
-        };
         Did {
             change: piece.change.to_string(),
             name: piece.name.clone(),
-            outcome: outcome.to_string(),
-            why: failed.map(|step| step.text.clone()).unwrap_or_default(),
+            outcome: match piece.status {
+                Status::Pass => Outcome::Done,
+                Status::Fail => Outcome::Failed,
+                _ => Outcome::NotRun,
+            },
+            why: piece.why().unwrap_or_default().to_string(),
+        }
+    }
+
+    pub fn label(&self) -> String {
+        match Change::parse(&self.change) {
+            Some(change) => change.act.label(&self.name),
+            None => self.name.clone(),
+        }
+    }
+}
+
+impl Past {
+    pub fn stamp(&self) -> String {
+        let when = self.when as libc::time_t;
+        let mut at: libc::tm = unsafe { std::mem::zeroed() };
+        let mut text = [0 as libc::c_char; 32];
+        let written = unsafe {
+            libc::localtime_r(&when, &mut at);
+            libc::strftime(text.as_mut_ptr(), text.len(), FORMAT.as_ptr(), &at)
+        };
+        match written {
+            0 => String::new(),
+            _ => unsafe { CStr::from_ptr(text.as_ptr()) }
+                .to_string_lossy()
+                .into_owned(),
         }
     }
 }
