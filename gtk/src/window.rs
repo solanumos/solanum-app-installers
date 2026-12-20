@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use software_core::history::{self, Past};
 use software_core::items::Entry;
-use software_core::job::Job;
+use software_core::job::{Job, Named};
 use software_core::keys;
 use software_core::lists::View;
 use software_core::model::{Ask, Model};
@@ -41,8 +41,12 @@ pub struct Window {
     pub adding: RefCell<Option<String>>,
     places: RefCell<HashMap<Page, Entry>>,
     shown: RefCell<(Option<Page>, String)>,
+    pub asked: RefCell<Vec<Named>>,
+    pub agreed: RefCell<Vec<String>>,
     pub job: RefCell<Option<Job>>,
+    pub waiting: RefCell<Vec<Named>>,
     pub past: RefCell<Vec<Past>>,
+    pub going: Cell<bool>,
     entering: Cell<bool>,
     middle: gtk::Box,
 }
@@ -79,8 +83,12 @@ impl Window {
             adding: RefCell::default(),
             places: RefCell::default(),
             shown: RefCell::default(),
+            asked: RefCell::default(),
+            agreed: RefCell::default(),
             job: RefCell::default(),
+            waiting: RefCell::default(),
             past: RefCell::default(),
+            going: Cell::new(false),
             entering: Cell::new(true),
             middle: gtk::Box::new(gtk::Orientation::Horizontal, 0),
         });
@@ -325,7 +333,7 @@ impl Window {
 
     pub fn went(&self) -> Vec<Entry> {
         let job = self.job.borrow();
-        history::entries(job.as_ref(), &[], &self.past.borrow())
+        history::entries(job.as_ref(), &self.waiting.borrow(), &self.past.borrow())
     }
 
     pub fn fill(self: &Rc<Self>, entries: Vec<Entry>) {

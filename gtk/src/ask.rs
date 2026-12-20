@@ -1,6 +1,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use solanum_common::events::Event;
+use solanum_common::look;
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::gtk::{self, gdk, glib};
 use solanum_common::words::t;
@@ -98,4 +100,17 @@ pub fn agree(
     });
     window.present();
     go.filter(|_| !question.risky).unwrap_or(back).grab_focus();
+}
+
+pub fn answer(
+    parent: &gtk::ApplicationWindow,
+    event: &Event,
+    answered: impl FnOnce(String) + 'static,
+) {
+    let items = event.items.clone();
+    let words: Vec<&str> = event.items.iter().skip(1).map(String::as_str).collect();
+    look::choose(parent, &event.text, &words, move |at| {
+        let chosen = at.map_or(0, |at| at + 1);
+        answered(items.get(chosen).cloned().unwrap_or_default());
+    });
 }

@@ -1,9 +1,12 @@
 use std::rc::Rc;
 
 use software_core::actions::{Action, Does};
+use software_core::change::Change;
 use software_core::items::Entry;
+use software_core::job::Named;
 use software_core::lists::View;
 use software_core::model::Ask;
+use software_core::preview::{Preview, go, sum};
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::status::Status;
 use solanum_common::words::t;
@@ -11,6 +14,10 @@ use solanum_common::words::t;
 use crate::ask::{self, Question};
 use crate::form::Wanted;
 use crate::window::Window;
+
+fn tokens(changes: &[Named]) -> Vec<Change> {
+    changes.iter().map(|named| named.change.clone()).collect()
+}
 
 impl Window {
     pub fn looked(self: &Rc<Self>) {
@@ -20,7 +27,9 @@ impl Window {
         }
         self.pane.show(entry.as_ref());
         let mut actions = entry.as_ref().map(Entry::actions).unwrap_or_default();
-        actions.retain(|action| !matches!(action.does, Does::Change(_) | Does::Stop));
+        if self.job.borrow().as_ref().is_some_and(|job| job.stopping) {
+            actions.retain(|action| action.does != Does::Stop);
+        }
         let window = Rc::downgrade(self);
         let lost = self.pane.offer(&actions, move |at| {
             if let Some(window) = window.upgrade() {
@@ -72,6 +81,7 @@ impl Window {
 
     fn does(self: &Rc<Self>, does: Does) {
         match does {
+            Does::Change(named) => self.preview(vec![named]),
             Does::Set(setting) => self.model.ask(Ask::Set(setting)),
             Does::OnlyInstalled(only_installed) => self.look_by(View {
                 only_installed,
@@ -90,7 +100,7 @@ impl Window {
                 self.notice
                     .say(Status::Pass, &t("The address is copied", &[]));
             }
-            Does::Change(_) | Does::Stop => {}
+            Does::Stop => self.stop(),
         }
     }
 
@@ -110,5 +120,60 @@ impl Window {
         };
         self.adding.replace(Some(name.clone()));
         self.model.ask(Ask::AddSite(name, address, icon));
+    }
+
+    fn preview(self: &Rc<Self>, changes: Vec<Named>) {
+        if changes.is_empty() {
+            return;
+        }
+        let tokens = tokens(&changes);
+        self.asked.replace(changes);
+        self.model.ask(Ask::Preview(tokens));
+        let looking = t("Looking at what that brings and takes", &[]);
+        self.notice.say(Status::Running, &looking);
+    }
+
+    pub fn previewed(self: &Rc<Self>, of: &[Change], preview: Result<Preview, String>) {
+        if tokens(&self.asked.borrow()) != of {
+            return;
+        }
+        self.notice.hide();
+        let changes = self.asked.take();
+        let refused = preview.as_ref().ok().and_then(Preview::refused);
+        let preview = match (preview, refused) {
+            (Err(why), _) | (Ok(_), Some(why)) => return self.notice.say(Status::Fail, &why),
+            (Ok(preview), None) => preview,
+        };
+        let (lines, risk) = (preview.lines(), preview.question());
+        let question = Question {
+            text: &format!("{}?", sum(&changes)),
+            lines: &lines,
+            go: &go(&changes),
+            risky: risk.is_some(),
+        };
+        let window = self.clone();
+        ask::agree(&self.window, question, move |agreed| {
+            if agreed {
+                window.run(changes, risk);
+            }
+        });
+    }
+
+    fn run(self: &Rc<Self>, changes: Vec<Named>, risk: Option<String>) {
+        self.agreed.borrow_mut().extend(risk);
+        self.going.set(!self.model.working());
+        if !self.going.get() {
+            let added = t("Added to the queue: %s", &[&sum(&changes)]);
+            self.notice.say(Status::NotRun, &added);
+        }
+        self.model.ask(Ask::Run(changes));
+    }
+
+    pub fn stop(self: &Rc<Self>) {
+        if let Some(job) = self.job.borrow_mut().as_mut().filter(|job| !job.over()) {
+            job.stopping = true;
+            self.model.stop();
+        }
+        self.looked();
     }
 }

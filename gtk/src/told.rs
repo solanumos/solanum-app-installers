@@ -2,14 +2,16 @@ use std::rc::Rc;
 
 use software_core::change::Key;
 use software_core::items::{Details, Entry};
-use software_core::job::Job;
+use software_core::job::{Job, Named, Piece};
 use software_core::model::Told;
 use software_core::pages::Page;
-use solanum_common::events::Event;
+use software_core::sizes::listed;
+use solanum_common::events::{Event, Kind};
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::status::Status;
 use solanum_common::words::t;
 
+use crate::ask;
 use crate::window::Window;
 
 impl Window {
@@ -27,10 +29,15 @@ impl Window {
                 }
             }
             Told::Details(key, details) => self.detailed(&key, &details.unwrap_or_default()),
+            Told::Preview(changes, preview) => self.previewed(&changes, preview),
             Told::Began(job) => self.began(job),
             Told::Heard(event) => self.heard(&event),
             Told::Over(job) => self.over(job),
-            Told::Preview(..) | Told::Waiting(_) | Told::NotRun(_) => {}
+            Told::Waiting(waiting) => {
+                self.waiting.replace(waiting);
+                self.went_on();
+            }
+            Told::NotRun(left) => self.not_run(&left),
             Told::Past(past) => {
                 self.past.replace(past);
                 self.went_on();
@@ -66,6 +73,10 @@ impl Window {
         let job = self.job.borrow().clone();
         let word = match &job {
             Some(job) if job.over() => String::new(),
+            Some(job) if job.pieces.len() > 1 => {
+                let at = job.at.unwrap_or(0) + 1;
+                t("%d of %d", &[&at, &job.pieces.len()])
+            }
             Some(_) => t("Working", &[]),
             None => String::new(),
         };
@@ -76,8 +87,13 @@ impl Window {
     }
 
     fn began(self: &Rc<Self>, job: Job) {
+        let queued = !job.pieces.is_empty();
         self.job.replace(Some(job));
         self.went_on();
+        if self.going.take() && queued {
+            self.show(Page::Running);
+            self.enter();
+        }
         self.saying();
     }
 
@@ -96,17 +112,60 @@ impl Window {
     }
 
     fn heard(self: &Rc<Self>, event: &Event) {
+        if event.kind == Kind::Choose {
+            return self.question(event);
+        }
         if let Some(job) = self.job.borrow_mut().as_mut() {
+            let before = job.token();
+            let followed = match (self.list.current(), &before) {
+                (Some(entry), Some(token)) => entry.named(token),
+                _ => before.is_none(),
+            };
             job.heard(event);
+            let after = job.token().filter(|_| followed && event.kind == Kind::Rule);
+            if after.is_some() && self.page.get() == Page::Running {
+                self.aim.replace(after);
+            }
+        }
+        match event.kind {
+            Kind::Rule | Kind::Result | Kind::Fail | Kind::Note => self.went_on(),
+            _ => {}
         }
         self.saying();
     }
 
+    fn question(self: &Rc<Self>, event: &Event) {
+        let agreed = self.agreed.borrow().contains(&event.text);
+        if let Some(go) = event.items.last().filter(|_| agreed) {
+            return self.model.answer(go);
+        }
+        let window = self.clone();
+        ask::answer(&self.window, event, move |answer| {
+            window.model.answer(&answer);
+        });
+    }
+
     fn over(self: &Rc<Self>, job: Job) {
         let (status, summary) = job.summary();
-        self.notice.say(status, &summary);
+        if job.pieces.is_empty() || self.page.get() != Page::Running {
+            self.notice.say(status, &summary);
+        }
+        if self.waiting.borrow().is_empty() {
+            self.agreed.borrow_mut().clear();
+        }
+        let failed = |piece: &&Piece| piece.status == Status::Fail;
+        let failed = job.pieces.iter().find(failed);
+        if let Some(piece) = failed.filter(|_| self.page.get() == Page::Running) {
+            self.aim.replace(Some(piece.change.to_string()));
+        }
         self.job.replace(Some(job));
         self.went_on();
+    }
+
+    fn not_run(&self, left: &[Named]) {
+        let names: Vec<String> = left.iter().map(Named::label).collect();
+        let text = t("Not run: %s", &[&listed(&names)]);
+        self.notice.say(Status::Warn, &text);
     }
 
     fn said(self: &Rc<Self>, said: Result<String, String>) {
