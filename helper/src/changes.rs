@@ -12,9 +12,9 @@ use solanum_common::log;
 use solanum_common::privilege::{Call, FAILED, REFUSED};
 use solanum_common::words::t;
 
-use crate::apply;
 use crate::packages::{self, Versions};
 use crate::work::{Done, STOPPED, Work, agreed, apt_free, ending, hold, say};
+use crate::{apply, sources, vendors};
 
 const PASS: &str = "PASS";
 const FAIL: &str = "FAIL";
@@ -32,7 +32,7 @@ impl Asked {
 
     fn packaged(&self) -> bool {
         let parts = &self.parts;
-        !(parts.packages.is_empty() && parts.support.is_empty())
+        !(parts.packages.is_empty() && parts.support.is_empty() && parts.debs.is_empty())
     }
 
     pub fn missing(&self, has: &Versions) -> Vec<String> {
@@ -52,6 +52,10 @@ fn asked(call: &Call) -> Result<Vec<Asked>, String> {
             return Err(t("%s is asked for twice", &[&change.key]));
         }
         let parts = Parts::of(&change.key)?;
+        if parts.site.is_some() {
+            let own = "%s is a web app, and web apps are yours: none is installed as root";
+            return Err(t(own, &[&parts.name]));
+        }
         all.push(Asked { change, parts });
     }
     Ok(all)
@@ -59,7 +63,7 @@ fn asked(call: &Call) -> Result<Vec<Asked>, String> {
 
 fn told(work: &Work, all: &[Asked], said: &mut Vec<String>) -> Result<bool, Trouble> {
     let changes: Vec<Change> = all.iter().map(|asked| asked.change.clone()).collect();
-    let preview = match Preview::make(&changes) {
+    let mut preview = match Preview::make(&changes) {
         Ok(preview) => preview,
         Err(why) if all.iter().any(|asked| !asked.installs()) => return Err(why.into()),
         Err(why) => {
@@ -77,6 +81,9 @@ fn told(work: &Work, all: &[Asked], said: &mut Vec<String>) -> Result<bool, Trou
         if !refused.is_empty() {
             return Err(refusal(&refused).into());
         }
+    }
+    if !said.is_empty() {
+        preview.vendors.clear();
     }
     for line in preview.lines() {
         if !said.contains(&line) {
@@ -121,10 +128,16 @@ fn ready(work: &Work, all: &[Asked]) -> Result<Held, Trouble> {
     let whole = told(work, all, &mut said)?;
     let has = packages::installed();
     let installs = || all.iter().filter(|asked| asked.installs());
-    if installs().all(|asked| asked.missing(&has).is_empty()) {
+    if !installs().any(|asked| !asked.missing(&has).is_empty() || !asked.parts.debs.is_empty()) {
         return Ok(held);
     }
-    packages::refresh(work)?;
+    let wanting = installs().filter(|asked| !asked.missing(&has).is_empty());
+    let mut names: Vec<String> = wanting
+        .flat_map(|asked| asked.parts.vendors.clone())
+        .collect();
+    names.sort();
+    names.dedup();
+    sources::ready(work, &names)?;
     known(all, &has)?;
     if !whole {
         told(work, all, &mut said)?;
@@ -192,7 +205,7 @@ pub fn run(call: &Call) -> Done {
     };
     let work = Work::new(all.len());
     let ready = ready(&work, &all);
-    match &ready {
+    let done = match &ready {
         Ok(_) => each(&work, &all),
         Err(Trouble::Stopped) => {
             say(Kind::Skip, &t("Stopped, nothing changed", &[]));
@@ -202,5 +215,7 @@ pub fn run(call: &Call) -> Done {
             say(Kind::Fail, why);
             left(&all, FAILED)
         }
-    }
+    };
+    vendors::tidy(&work.added(), &packages::installed());
+    done
 }

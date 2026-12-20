@@ -1,4 +1,5 @@
 use software_core::follow::Trouble;
+use software_core::sizes::listed;
 use solanum_common::events::Kind;
 use solanum_common::privilege::Call;
 use solanum_common::words::t;
@@ -7,6 +8,27 @@ use crate::work::{Done, Work, apt_free, attempt, hold, say};
 use crate::{flathub, packages, vendors};
 
 const REPOSITORY: &str = "repository:";
+
+pub fn ready(work: &Work, names: &[String]) -> Result<(), Trouble> {
+    for name in names {
+        match vendors::add(name) {
+            Ok(true) => work.add(name),
+            Ok(false) => {}
+            Err(Trouble::Failed(why)) => say(Kind::Warn, &why),
+            Err(stopped) => return Err(stopped),
+        }
+    }
+    packages::refresh(work)?;
+    let unreached = vendors::unreached(&work.added());
+    for name in &unreached {
+        vendors::forget(name);
+    }
+    if !unreached.is_empty() {
+        let out = "These repositories can't be reached, so they're taken out again: %s";
+        say(Kind::Warn, &t(out, &[&listed(&unreached)]));
+    }
+    Ok(())
+}
 
 fn repository(work: &Work, name: &str) -> Result<(), Trouble> {
     apt_free()?;

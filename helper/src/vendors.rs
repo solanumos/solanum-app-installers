@@ -1,14 +1,16 @@
 use std::fs;
 use std::path::Path;
 
+use software_core::catalogue::{self, Source};
 use software_core::follow::Trouble;
+use software_core::kits::{EXTRAS, TOOLS};
 use software_core::vendors::{Vendor, key_file, on, source_file};
 use solanum_common::events::Kind;
 use solanum_common::log;
 use solanum_common::run::Limit;
 use solanum_common::words::t;
 
-use crate::packages::stale;
+use crate::packages::{Versions, stale};
 use crate::work::say;
 
 const SOURCES: &str = "/etc/apt/sources.list.d";
@@ -117,4 +119,38 @@ pub fn add(name: &str) -> Result<bool, Trouble> {
     }
     stale();
     Ok(true)
+}
+
+pub fn settle() {
+    let (fine, said) = printed();
+    if fine {
+        return;
+    }
+    let lines: Vec<String> = said.lines().map(str::to_string).collect();
+    for name in rejected(&lines) {
+        forget(&name);
+        let twice = "%s brought its repository along, so the one added here is taken out";
+        say(Kind::Note, &t(twice, &[&name]));
+    }
+}
+
+fn used(name: &str, has: &Versions) -> bool {
+    let apps = catalogue::apps().into_iter();
+    let apps = apps.filter(|app| app.source == Source::Vendor(name.to_string()));
+    let kits = TOOLS.iter().chain(&EXTRAS);
+    let kits = kits.filter(|kit| kit.vendors.contains(&name));
+    let packages = kits.flat_map(|kit| kit.packages.iter().chain(kit.support));
+    apps.flat_map(|app| app.packages)
+        .chain(packages.map(|package| package.to_string()))
+        .any(|package| has.contains_key(&package))
+}
+
+pub fn tidy(names: &[String], has: &Versions) {
+    for name in names {
+        if source_file(name).exists() && !used(name, has) {
+            forget(name);
+            let gone = "Nothing from the repository of %s is installed, so it's taken out";
+            say(Kind::Note, &t(gone, &[name]));
+        }
+    }
 }

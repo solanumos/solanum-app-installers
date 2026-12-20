@@ -28,6 +28,7 @@ pub struct Work {
     share: Cell<(u64, u64)>,
     begun: Cell<bool>,
     agreed: RefCell<Vec<String>>,
+    added: RefCell<Vec<String>>,
 }
 
 pub fn say(kind: Kind, text: &str) {
@@ -130,6 +131,7 @@ impl Work {
             share: Cell::new((0, WHOLE)),
             begun: Cell::new(false),
             agreed: RefCell::default(),
+            added: RefCell::default(),
         }
     }
 
@@ -160,6 +162,14 @@ impl Work {
         let agreed = self.agreed.borrow();
         let new = |name: &String| !agreed.contains(name);
         names.into_iter().filter(new).collect()
+    }
+
+    pub fn add(&self, vendor: &str) {
+        self.added.borrow_mut().push(vendor.to_string());
+    }
+
+    pub fn added(&self) -> Vec<String> {
+        self.added.borrow().clone()
     }
 
     pub fn part<T>(&self, at: usize, of: usize, act: impl FnOnce() -> T) -> T {

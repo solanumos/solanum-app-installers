@@ -1,11 +1,14 @@
 use software_core::flatpak;
 use software_core::follow::Trouble;
+use software_core::packages::unoffered;
+use software_core::parts::Parts;
+use software_core::sizes::listed;
 use solanum_common::events::Kind;
 use solanum_common::words::t;
 
 use crate::changes::Asked;
 use crate::work::{Work, say};
-use crate::{flathub, packages};
+use crate::{flathub, packages, pinned, vendors};
 
 type Step<'a> = Box<dyn Fn() -> Result<(), Trouble> + 'a>;
 
@@ -13,11 +16,38 @@ fn flatpaks(ids: &[String]) -> (Vec<String>, Vec<String>) {
     ids.iter().cloned().partition(|id| flatpak::has(id))
 }
 
+fn from_apt(work: &Work, parts: &Parts, names: &[String]) -> Result<(), Trouble> {
+    let missing = match parts.vendors.is_empty() {
+        true => Vec::new(),
+        false => unoffered(names)?,
+    };
+    if missing.is_empty() {
+        packages::install(work, names)?;
+        if !parts.vendors.is_empty() {
+            vendors::settle();
+        }
+        return Ok(());
+    }
+    let (names, from) = (listed(&missing), listed(&parts.vendors));
+    let Some(deb) = &parts.fallback else {
+        let none = "apt finds no %s in the repository of %s";
+        return Err(Trouble::Failed(t(none, &[&names, &from])));
+    };
+    let instead = "apt finds no %s in the repository of %s, so the pinned download is used";
+    say(Kind::Note, &t(instead, &[&names, &from]));
+    pinned::install(work, deb)
+}
+
 fn steps<'a>(work: &'a Work, asked: &'a Asked) -> Vec<Step<'a>> {
     let mut steps: Vec<Step> = Vec::new();
-    let names = asked.missing(&packages::installed());
+    let has = packages::installed();
+    let names = asked.missing(&has);
     if !names.is_empty() {
-        steps.push(Box::new(move || packages::install(work, &names)));
+        steps.push(Box::new(move || from_apt(work, &asked.parts, &names)));
+    }
+    let debs = asked.parts.debs.iter();
+    for deb in debs.filter(|deb| pinned::behind(deb, &has)) {
+        steps.push(Box::new(move || pinned::install(work, deb)));
     }
     let (_, missing) = flatpaks(&asked.parts.flatpaks);
     if !missing.is_empty() {
@@ -49,6 +79,7 @@ pub fn remove(work: &Work, asked: &Asked) -> Result<(), Trouble> {
         flathub::remove(work, &there)?;
         any = true;
     }
+    vendors::tidy(&asked.parts.vendors, &packages::installed());
     let said = match any {
         true => "%s is removed",
         false => "%s isn't installed, so there's nothing to remove",
