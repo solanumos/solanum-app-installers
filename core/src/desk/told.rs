@@ -63,6 +63,9 @@ impl Desk {
             shows.push(Shows::Page(Page::Running));
         }
         shows.extend(self.saying());
+        if self.leaving {
+            shows.extend(self.stop());
+        }
         shows
     }
 
