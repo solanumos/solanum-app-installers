@@ -1,6 +1,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use software_core::desk::{Question, Then};
 use solanum_common::events::Event;
 use solanum_common::look;
 use solanum_common::look::gtk::prelude::*;
@@ -12,13 +13,6 @@ use crate::row::caption;
 const WIDE: i32 = 56;
 
 type Done = Rc<RefCell<Option<Box<dyn FnOnce(bool)>>>>;
-
-pub struct Question<'a> {
-    pub text: &'a str,
-    pub lines: &'a [String],
-    pub go: &'a str,
-    pub risky: bool,
-}
 
 fn answered(done: &Done, window: &gtk::Window, agreed: bool) {
     let done = done.take();
@@ -64,21 +58,26 @@ fn button(word: &str, done: &Done, window: &gtk::Window, agreed: bool) -> gtk::B
 pub fn agree(
     parent: &gtk::ApplicationWindow,
     question: Question,
-    agreed: impl FnOnce(bool) + 'static,
+    agreed: impl FnOnce(Then) + 'static,
 ) {
-    let window = dialog(parent, question.text);
-    let done: Done = Rc::new(RefCell::new(Some(Box::new(agreed))));
+    let window = dialog(parent, &question.text);
+    let then = question.then;
+    let done: Done = Rc::new(RefCell::new(Some(Box::new(move |yes| {
+        if yes {
+            agreed(then);
+        }
+    }))));
     let column = gtk::Box::new(gtk::Orientation::Vertical, 16);
-    column.append(&words(question.text, "question"));
-    for line in question.lines {
+    column.append(&words(&question.text, "question"));
+    for line in &question.lines {
         column.append(&words(line, "line"));
     }
     let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     buttons.set_halign(gtk::Align::End);
     let back = button(&t("Go back", &[]), &done, &window, false);
     buttons.append(&back);
-    let go = (!question.go.is_empty()).then(|| button(question.go, &done, &window, true));
-    go.iter().for_each(|go| buttons.append(go));
+    let go = button(&question.go, &done, &window, true);
+    buttons.append(&go);
     column.append(&buttons);
     window.set_child(Some(&column));
     let keys = gtk::EventControllerKey::new();
@@ -99,7 +98,8 @@ pub fn agree(
         glib::Propagation::Proceed
     });
     window.present();
-    go.filter(|_| !question.risky).unwrap_or(back).grab_focus();
+    let first = if question.risky { back } else { go };
+    first.grab_focus();
 }
 
 pub fn answer(

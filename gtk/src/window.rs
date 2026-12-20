@@ -3,11 +3,9 @@ use std::rc::Rc;
 
 use software_core::desk::Desk;
 use software_core::items::Entry;
-use software_core::job::Named;
 use software_core::keys;
 use software_core::model::Ask;
 use software_core::pages::Page;
-use software_core::queue::Marks;
 use solanum_common::log;
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::gtk::{self, gdk, glib};
@@ -37,14 +35,9 @@ pub struct Window {
     pub form: Rc<Form>,
     pub notice: Notice,
     pub tray: Tray,
-    pub desk: RefCell<Desk>,
-    pub marks: Rc<RefCell<Marks>>,
+    pub desk: Rc<RefCell<Desk>>,
     pub adding: RefCell<Option<String>>,
-    pub asked: RefCell<Vec<Named>>,
-    pub agreed: RefCell<Vec<String>>,
-    pub going: Cell<bool>,
     entering: Cell<bool>,
-    pub leaving: Cell<bool>,
     middle: gtk::Box,
 }
 
@@ -63,26 +56,21 @@ impl Window {
         let window = gtk::ApplicationWindow::new(app);
         window.set_title(Some(&t("Software", &[])));
         window.set_default_size(WIDE, HIGH);
-        let marks = Rc::new(RefCell::new(Marks::default()));
+        let desk = Rc::new(RefCell::new(desk));
         let icons = Icons::default();
         let window = Rc::new(Window {
             window,
             frame: Frame::new(),
-            list: List::new(marks.clone(), icons.clone()),
+            list: List::new(desk.clone(), icons.clone()),
             pane: Pane::new(icons.clone()),
             icons,
             running: Running::new(),
             form: Form::new(),
             notice: Notice::new(),
             tray: Tray::new(),
-            desk: RefCell::new(desk),
-            marks,
+            desk,
             adding: RefCell::default(),
-            asked: RefCell::default(),
-            agreed: RefCell::default(),
-            going: Cell::new(false),
             entering: Cell::new(true),
-            leaving: Cell::new(false),
             middle: gtk::Box::new(gtk::Orientation::Horizontal, 0),
         });
         window.lay_out();
@@ -93,7 +81,7 @@ impl Window {
     }
 
     pub fn come(&self) {
-        self.leaving.set(false);
+        self.desk.borrow_mut().stay();
         self.window.present();
     }
 
@@ -134,19 +122,19 @@ impl Window {
         let window = Rc::downgrade(self);
         self.pane.shot.on_want(move |url| {
             if let Some(window) = window.upgrade() {
-                window.ask_model(Ask::Shot(url));
+                window.desk.borrow().model.ask(Ask::Shot(url));
             }
         });
         let window = Rc::downgrade(self);
         self.running.stop.connect_clicked(move |_| {
             if let Some(window) = window.upgrade() {
-                window.stop();
+                window.act(|desk, _| desk.stop());
             }
         });
         let window = Rc::downgrade(self);
         self.tray.run.connect_clicked(move |_| {
             if let Some(window) = window.upgrade() {
-                window.run_marked();
+                window.act(|desk, _| desk.run_marked());
             }
         });
         let window = Rc::downgrade(self);
@@ -358,7 +346,7 @@ impl Window {
 
     pub fn hint(&self) {
         let entry = self.list.current();
-        let marked = self.marks.borrow().all().len();
+        let marked = self.desk.borrow().marks.all().len();
         let searching = self.desk.borrow().searching();
         let mut pairs: Vec<keys::Hint> = match () {
             _ if self.form.root.is_visible() => vec![("Enter", t("add it", &[]))],
@@ -391,18 +379,11 @@ impl Window {
     pub fn pressed(self: &Rc<Self>, pressed: Pressed) {
         match pressed {
             Pressed::Moved => self.looked(),
-            Pressed::Enter if !self.marks.borrow().all().is_empty() && self.on_item() => {
-                self.run_marked();
-            }
-            Pressed::Enter => self.act(0),
+            Pressed::Enter => self.act(Desk::enter),
             Pressed::Mark => self.mark(),
-            Pressed::Remove => self.remove(),
+            Pressed::Remove => self.act(Desk::remove),
             Pressed::Turn(step) if self.pane.root.is_visible() => self.pane.shot.turn(step),
             Pressed::Turn(_) => {}
         }
-    }
-
-    fn on_item(&self) -> bool {
-        matches!(self.list.current(), Some(Entry::Item(_)))
     }
 }

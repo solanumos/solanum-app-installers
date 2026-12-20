@@ -1,6 +1,7 @@
 use std::rc::Rc;
 
 use software_core::change::Key;
+use software_core::desk::Shows;
 use software_core::items::{Details, Entry};
 use software_core::job::{Job, Named, Piece};
 use software_core::model::Told;
@@ -29,7 +30,9 @@ impl Window {
                 }
             }
             Told::Details(key, details) => self.detailed(&key, &details.unwrap_or_default()),
-            Told::Preview(changes, preview) => self.previewed(&changes, preview),
+            Told::Preview(changes, preview) => {
+                self.act(|desk, _| desk.previewed(&changes, preview));
+            }
             Told::Began(job) => self.began(job),
             Told::Heard(event) => self.heard(&event),
             Told::Over(job) => self.over(job),
@@ -70,23 +73,15 @@ impl Window {
     }
 
     fn went_on(self: &Rc<Self>) {
-        let went = {
-            let desk = self.desk.borrow();
-            self.running.show(desk.job.as_ref());
-            self.frame.word(Page::Running, &desk.word());
-            desk.on(Page::Running).then(|| desk.went())
-        };
-        match went {
-            Some(entries) => self.fill(entries),
-            None => self.running.root.set_visible(false),
-        }
+        self.act(|desk, _| desk.went_on());
     }
 
     fn began(self: &Rc<Self>, job: Job) {
         let queued = !job.pieces.is_empty();
         self.desk.borrow_mut().job = Some(job);
         self.went_on();
-        if self.going.take() && queued {
+        let going = std::mem::take(&mut self.desk.borrow_mut().going);
+        if going && queued {
             self.show(Page::Running);
             self.enter();
         }
@@ -127,24 +122,23 @@ impl Window {
         self.follow(event);
         match event.kind {
             Kind::Rule | Kind::Result | Kind::Fail | Kind::Note => self.went_on(),
-            _ => self.running.show(self.desk.borrow().job.as_ref()),
-        }
-        if !self.desk.borrow().on(Page::Running) {
-            self.running.root.set_visible(false);
+            _ => self.shows(Shows::Job),
         }
         self.saying();
     }
 
     fn question(self: &Rc<Self>, event: &Event) {
         let (back, go) = (event.items.first(), event.items.last());
-        let agreed = self.agreed.borrow().contains(&event.text);
-        let known = match self.leaving.get() {
+        let desk = self.desk.borrow();
+        let agreed = desk.agreed.contains(&event.text);
+        let known = match desk.leaving {
             true => back,
             false => go.filter(|_| agreed),
         };
         if let Some(answer) = known {
-            return self.desk.borrow().model.answer(answer);
+            return desk.model.answer(answer);
         }
+        drop(desk);
         let window = self.clone();
         ask::answer(&self.window, event, move |answer| {
             window.desk.borrow().model.answer(&answer);
@@ -158,7 +152,7 @@ impl Window {
             self.notice.say(status, &summary);
         }
         if self.desk.borrow().waiting.is_empty() {
-            self.agreed.borrow_mut().clear();
+            self.desk.borrow_mut().agreed.clear();
         }
         let failed = |piece: &&Piece| piece.status == Status::Fail;
         let failed = job.pieces.iter().find(failed);
@@ -167,7 +161,8 @@ impl Window {
         }
         self.desk.borrow_mut().job = Some(job);
         self.went_on();
-        self.close_when_done();
+        let ended = self.desk.borrow().ended();
+        ended.into_iter().for_each(|shows| self.shows(shows));
     }
 
     fn not_run(&self, left: &[Named]) {

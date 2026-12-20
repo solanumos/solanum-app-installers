@@ -1,6 +1,9 @@
+mod act;
+
 use std::collections::HashMap;
 use std::io;
 
+use solanum_common::status::Status;
 use solanum_common::words::t;
 
 use crate::history::{self, Past};
@@ -9,9 +12,13 @@ use crate::job::{Job, Named};
 use crate::lists::View;
 use crate::model::{Ask, Model, Told};
 use crate::pages::Page;
+use crate::queue::Marks;
+
+pub use act::{Question, Then};
 
 pub struct Desk {
     pub model: Model,
+    pub marks: Marks,
     pub page: Page,
     pub query: String,
     pub thing: Option<String>,
@@ -20,8 +27,12 @@ pub struct Desk {
     pub job: Option<Job>,
     pub waiting: Vec<Named>,
     pub past: Vec<Past>,
+    pub agreed: Vec<String>,
+    pub going: bool,
+    pub leaving: bool,
     places: HashMap<Page, Entry>,
     shown: Option<(Page, String)>,
+    asked: Vec<Named>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -29,6 +40,21 @@ pub enum Aim {
     Nothing,
     Named(String),
     Same(Entry),
+}
+
+#[derive(Clone, Debug)]
+pub enum Shows {
+    Rows(Vec<Entry>),
+    Load,
+    Job,
+    Marks,
+    Notice(Status, String),
+    Quiet,
+    Ask(Question),
+    Form,
+    Copy(String),
+    Hide,
+    End,
 }
 
 impl Aim {
@@ -47,6 +73,7 @@ impl Desk {
         model.ask(Ask::Read);
         Ok(Desk {
             model,
+            marks: Marks::default(),
             page: Page::Apps,
             query: String::new(),
             thing: None,
@@ -55,8 +82,12 @@ impl Desk {
             job: None,
             waiting: Vec::new(),
             past: Vec::new(),
+            agreed: Vec::new(),
+            going: false,
+            leaving: false,
             places: HashMap::new(),
             shown: None,
+            asked: Vec::new(),
         })
     }
 
@@ -124,6 +155,14 @@ impl Desk {
 
     pub fn went(&self) -> Vec<Entry> {
         history::entries(self.job.as_ref(), &self.waiting, &self.past)
+    }
+
+    pub fn went_on(&self) -> Vec<Shows> {
+        let mut shows = vec![Shows::Job];
+        if self.on(Page::Running) {
+            shows.push(Shows::Rows(self.went()));
+        }
+        shows
     }
 
     pub fn word(&self) -> String {

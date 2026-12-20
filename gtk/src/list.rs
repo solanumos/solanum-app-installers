@@ -4,9 +4,8 @@ use std::rc::Rc;
 use std::thread;
 
 use software_core::change::{Act, Kind};
-use software_core::desk::Aim;
+use software_core::desk::{Aim, Desk};
 use software_core::items::Entry;
-use software_core::queue::Marks;
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::gtk::{self, gdk, glib};
 use solanum_common::words::t;
@@ -37,7 +36,7 @@ pub struct List {
     entries: RefCell<Vec<Entry>>,
     headings: RefCell<HashMap<usize, String>>,
     rows: RefCell<HashMap<gtk::ListItem, Rc<Row>>>,
-    marks: Rc<RefCell<Marks>>,
+    desk: Rc<RefCell<Desk>>,
     mixed: Cell<bool>,
     icons: Icons,
     quiet: Cell<bool>,
@@ -80,7 +79,7 @@ fn described(heading: &str, entry: &Entry, marked: Option<Act>) -> String {
 }
 
 impl List {
-    pub fn new(marks: Rc<RefCell<Marks>>, icons: Icons) -> Rc<List> {
+    pub fn new(desk: Rc<RefCell<Desk>>, icons: Icons) -> Rc<List> {
         let lines = Lines::default();
         let picks = gtk::SingleSelection::new(Some(lines.clone()));
         picks.set_autoselect(false);
@@ -102,7 +101,7 @@ impl List {
             entries: RefCell::default(),
             headings: RefCell::default(),
             rows: RefCell::default(),
-            marks,
+            desk,
             mixed: Cell::new(false),
             icons,
             quiet: Cell::new(false),
@@ -165,10 +164,7 @@ impl List {
         };
         let headings = self.headings.borrow();
         let heading = headings.get(&at).map_or("", String::as_str);
-        let marked = match entry {
-            Entry::Item(found) => self.marks.borrow().of(&found.key),
-            _ => None,
-        };
+        let marked = self.desk.borrow().marked(entry);
         let face = entry.face(marked);
         row.check.set_active(marked.is_some());
         row.head(heading);
