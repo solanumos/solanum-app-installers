@@ -13,7 +13,7 @@ use crate::catalogue::lines;
 use crate::follow::{Trouble, follow};
 
 const APT_HELPER: &str = "/usr/lib/apt/apt-helper";
-const SHARED: &str = "/var/cache/solanum/software";
+pub const SHARED: &str = "/var/cache/solanum/software";
 const LIMIT: Duration = Duration::from_secs(2 * 60 * 60);
 const APT_USER: &str = "_apt:";
 const MISMATCH: &str = "Hash Sum mismatch";

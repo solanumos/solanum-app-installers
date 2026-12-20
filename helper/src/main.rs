@@ -1,11 +1,14 @@
 mod engine;
 mod flathub;
+mod packages;
 mod person;
 mod sources;
+mod vendors;
 mod work;
 
 use std::process::ExitCode;
 
+use software_core::vendors::NAME;
 use solanum_common::privilege::Helper;
 use solanum_common::words::{self, t};
 
@@ -29,7 +32,11 @@ fn main() -> ExitCode {
                 &[],
             ),
         )
-        .verb("sources", "flathub", sources::add)
+        .verb(
+            "sources",
+            &format!("flathub|repository:{NAME}"),
+            sources::add,
+        )
         .describe(
             &t("Add a place software comes from", &[]),
             &t(

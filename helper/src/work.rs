@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use software_core::follow::{Trouble, follow};
 use software_core::stop;
+use solanum_common::apt::Run;
 use solanum_common::events::{self, Ending, Event, Kind};
 use solanum_common::lock::{self, Busy, Held};
 use solanum_common::run::Limit;
@@ -79,6 +80,13 @@ pub fn hold() -> Result<Held, Trouble> {
         Ok(held) => Ok(Ok(held)),
         Err(Busy::Held(holder)) => Ok(Err(holder.to_string())),
         Err(busy) => Err(Trouble::Failed(busy.to_string())),
+    })
+}
+
+pub fn apt_free() -> Result<(), Trouble> {
+    once_free(|| {
+        let holder = Run::new().holder();
+        Ok(holder.map_or(Ok(()), |holder| Err(holder.to_string())))
     })
 }
 
