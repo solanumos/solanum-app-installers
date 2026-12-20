@@ -135,6 +135,31 @@ impl Item {
 }
 
 impl Entry {
+    pub fn same(&self, other: &Entry) -> bool {
+        match (self, other) {
+            (Entry::Item(one), Entry::Item(other)) => one.key == other.key,
+            (Entry::Button(one), Entry::Button(other)) => one.label == other.label,
+            (Entry::Site(one), Entry::Site(other)) => one.slug == other.slug,
+            (Entry::Database(one), Entry::Database(other)) => one.name == other.name,
+            (Entry::Did(one), Entry::Did(other)) => one.change == other.change,
+            _ => self == other,
+        }
+    }
+
+    pub fn of(&self, key: &Key) -> bool {
+        matches!(self, Entry::Item(item) if item.key == *key)
+    }
+
+    pub fn named(&self, word: &str) -> bool {
+        match self {
+            Entry::Item(item) => item.key.id == word || item.key.to_string() == word,
+            Entry::Site(site) => site.slug == word || site.name == word,
+            Entry::Database(database) => database.name == word,
+            Entry::Did(did) => did.change == word,
+            _ => false,
+        }
+    }
+
     pub fn heading(text: &str) -> Entry {
         Entry::Heading {
             text: text.to_string(),
