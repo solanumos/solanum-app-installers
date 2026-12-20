@@ -151,16 +151,36 @@ fn checked(work: &Work, run: &Run) -> Result<(), Trouble> {
     Ok(())
 }
 
-fn changed(work: &Work, run: Run) -> Result<(), Trouble> {
+fn changed(work: &Work, run: Run, there: impl Fn(&Versions) -> bool) -> Result<(), Trouble> {
     checked(work, &run)?;
-    apt(work, run, &mut Vec::new())?;
+    match apt(work, run, &mut Vec::new()) {
+        Err(Trouble::Failed(why)) if there(&installed()) => {
+            let other = "This change is done, but something else isn't: %s";
+            say(Kind::Warn, &t(other, &[&why]));
+        }
+        done => done?,
+    }
     work.begin();
     Ok(())
 }
 
 pub fn install(work: &Work, names: &[String]) -> Result<(), Trouble> {
-    let names: Vec<&str> = names.iter().map(String::as_str).collect();
-    changed(work, Run::new().install(&names))
+    let asked: Vec<&str> = names.iter().map(String::as_str).collect();
+    let there = |has: &Versions| names.iter().all(|name| has.contains_key(name));
+    changed(work, Run::new().install(&asked), there)
+}
+
+pub fn install_file(work: &Work, file: &Path, package: &str) -> Result<(), Trouble> {
+    let before = installed().get(package).cloned();
+    let there = |has: &Versions| {
+        has.get(package)
+            .is_some_and(|now| before.as_ref() != Some(now))
+    };
+    changed(
+        work,
+        Run::new().install(&[&file.display().to_string()]),
+        there,
+    )
 }
 
 pub fn remove(work: &Work, names: &[String]) -> Result<bool, Trouble> {
@@ -180,7 +200,8 @@ pub fn remove(work: &Work, names: &[String]) -> Result<bool, Trouble> {
     let gone = plan.gone();
     let gone = gone.iter().map(String::as_str);
     let gone: Vec<&str> = gone.filter(|name| !name.contains(':')).collect();
-    changed(work, Run::new().remove(&gone))?;
+    let there = |has: &Versions| !plan.removes.iter().any(|name| has.contains_key(name));
+    changed(work, Run::new().remove(&gone), there)?;
     if !plan.stays.is_empty() {
         let stays = "%s stays, since something else needs it";
         say(Kind::Note, &t(stays, &[&listed(&plan.stays)]));

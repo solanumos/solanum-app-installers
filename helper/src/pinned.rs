@@ -36,8 +36,7 @@ pub fn behind(deb: &Deb, has: &Versions) -> bool {
 pub fn install(work: &Work, deb: &Deb) -> Result<(), Trouble> {
     let release = release(&deb.release)?;
     let file = work.part(0, 2, || fetched(work, &release))?;
-    let names = [file.display().to_string()];
-    work.part(1, 2, || packages::install(work, &names))?;
+    work.part(1, 2, || packages::install_file(work, &file, &deb.package))?;
     release.forget();
     Ok(())
 }
