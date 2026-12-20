@@ -30,6 +30,11 @@ impl Asked {
         self.change.act == Act::Install
     }
 
+    fn packaged(&self) -> bool {
+        let parts = &self.parts;
+        !(parts.packages.is_empty() && parts.support.is_empty())
+    }
+
     pub fn missing(&self, has: &Versions) -> Vec<String> {
         let names = self.parts.packages.iter().chain(&self.parts.support);
         names
@@ -108,6 +113,9 @@ fn known(all: &[Asked], has: &Versions) -> Result<(), Trouble> {
 
 fn ready(work: &Work, all: &[Asked]) -> Result<Held, Trouble> {
     let held = hold()?;
+    if !all.iter().any(Asked::packaged) {
+        return Ok(held);
+    }
     apt_free()?;
     let mut said = Vec::new();
     let whole = told(work, all, &mut said)?;

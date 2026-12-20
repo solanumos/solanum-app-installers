@@ -3,11 +3,13 @@ use std::time::Duration;
 
 use software_core::flatpak::{FLATHUB, FLATHUB_URL, PROGRAM, flathub_added, percent, there};
 use software_core::follow::Trouble;
+use software_core::sizes::listed;
 use solanum_common::events::Kind;
 use solanum_common::words::t;
 
 use crate::work::{Work, say};
 
+const LIMIT: Duration = Duration::from_secs(2 * 60 * 60);
 const LISTING: Duration = Duration::from_secs(10 * 60);
 
 fn flatpak(work: &Work, args: &[&str], limit: Duration, failed: &str) -> Result<(), Trouble> {
@@ -54,4 +56,33 @@ pub fn fetch(work: &Work) -> Result<(), Trouble> {
     ];
     let failed = t("Flathub's list of apps isn't here", &[]);
     flatpak(work, &args, LISTING, &failed)
+}
+
+pub fn ready(work: &Work) -> Result<(), Trouble> {
+    if !add(work)? {
+        return Ok(());
+    }
+    match fetch(work) {
+        Err(Trouble::Failed(why)) => {
+            say(Kind::Warn, &why);
+            Ok(())
+        }
+        done => done,
+    }
+}
+
+pub fn install(work: &Work, ids: &[String]) -> Result<(), Trouble> {
+    let names = listed(ids);
+    say(Kind::Busy, &t("Installing %s from Flathub", &[&names]));
+    let mut args = vec!["install", "--system", "-y", "--app", FLATHUB];
+    args.extend(ids.iter().map(String::as_str));
+    flatpak(work, &args, LIMIT, &t("%s isn't installed", &[&names]))
+}
+
+pub fn remove(work: &Work, ids: &[String]) -> Result<(), Trouble> {
+    let names = listed(ids);
+    say(Kind::Busy, &t("Removing %s", &[&names]));
+    let mut args = vec!["uninstall", "--system", "-y", "--app"];
+    args.extend(ids.iter().map(String::as_str));
+    flatpak(work, &args, LIMIT, &t("%s isn't removed", &[&names]))
 }

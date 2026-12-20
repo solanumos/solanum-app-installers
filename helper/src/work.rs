@@ -162,6 +162,17 @@ impl Work {
         names.into_iter().filter(new).collect()
     }
 
+    pub fn part<T>(&self, at: usize, of: usize, act: impl FnOnce() -> T) -> T {
+        let whole = self.share.get();
+        let (from, span) = (whole.0, whole.1 - whole.0);
+        let (at, of) = (at as u64, of.max(1) as u64);
+        self.share
+            .set((from + span * at / of, from + span * (at + 1) / of));
+        let done = act();
+        self.share.set(whole);
+        done
+    }
+
     pub fn progress(&self, text: &str, percent: u64) {
         let (from, to) = self.share.get();
         let done = self.at.get() * WHOLE + from + (to - from) * percent.min(WHOLE) / WHOLE;
