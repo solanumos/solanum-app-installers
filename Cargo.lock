@@ -431,6 +431,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "software-helper"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "software-core",
+ "solanum-common",
+]
+
+[[package]]
 name = "solanum-common"
 version = "0.4.3"
 dependencies = [
