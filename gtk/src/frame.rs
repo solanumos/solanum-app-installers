@@ -24,8 +24,10 @@ pub struct Frame {
     pub root: gtk::Box,
     pub side: gtk::Box,
     pub body: gtk::Box,
+    pub foot: gtk::Box,
     search: gtk::SearchEntry,
     pages: gtk::ListBox,
+    words: Vec<gtk::Label>,
     title: gtk::Label,
     help: gtk::Label,
     hints: gtk::FlowBox,
@@ -42,11 +44,17 @@ fn search() -> gtk::SearchEntry {
     search
 }
 
-fn entry(page: Page) -> gtk::ListBoxRow {
+fn entry(page: Page) -> (gtk::ListBoxRow, gtk::Label) {
+    let (label, word) = (caption(&page.label(), "page"), caption("", "word"));
+    label.set_hexpand(true);
+    word.set_visible(false);
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    line.append(&label);
+    line.append(&word);
     let row = gtk::ListBoxRow::new();
-    row.set_child(Some(&caption(&page.label(), "page")));
+    row.set_child(Some(&line));
     row.update_property(&[gtk::accessible::Property::Label(&page.label())]);
-    row
+    (row, word)
 }
 
 fn hints() -> gtk::FlowBox {
@@ -71,7 +79,7 @@ impl Frame {
         pages.add_css_class("pages");
         pages.update_property(&[gtk::accessible::Property::Label(&t("Pages", &[]))]);
         let entries = Page::ALL.map(entry);
-        entries.iter().for_each(|row| pages.append(row));
+        entries.iter().for_each(|(row, _)| pages.append(row));
         let side = gtk::Box::new(gtk::Orientation::Vertical, 0);
         side.add_css_class("sidebar");
         side.append(&search);
@@ -80,6 +88,7 @@ impl Frame {
         help.set_wrap(true);
         let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
         body.set_vexpand(true);
+        let foot = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let hints = hints();
         let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
         content.add_css_class("content");
@@ -87,6 +96,7 @@ impl Frame {
         content.append(&title);
         content.append(&help);
         content.append(&body);
+        content.append(&foot);
         content.append(&hints);
         root.append(&side);
         root.append(&content);
@@ -94,8 +104,10 @@ impl Frame {
             root,
             side,
             body,
+            foot,
             search,
             pages,
+            words: entries.map(|(_, word)| word).to_vec(),
             title,
             help,
             hints,
@@ -206,6 +218,13 @@ impl Frame {
     pub fn head(&self, title: &str, help: &str) {
         self.title.set_text(title);
         say(&self.help, help);
+    }
+
+    pub fn word(&self, page: Page, text: &str) {
+        let at = Page::ALL.iter().position(|each| *each == page);
+        if let Some(word) = at.and_then(|at| self.words.get(at)) {
+            say(word, text);
+        }
     }
 
     pub fn hint(&self, pairs: &[(&str, String)]) {

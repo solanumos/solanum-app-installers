@@ -19,6 +19,8 @@ const MANY: usize = 2000;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pressed {
     Moved,
+    Enter,
+    Remove,
     Turn(i32),
 }
 
@@ -173,6 +175,12 @@ impl List {
                 list.hear(Pressed::Moved);
             }
         });
+        let list = Rc::downgrade(self);
+        self.view.connect_activate(move |_, _| {
+            if let Some(list) = list.upgrade() {
+                list.hear(Pressed::Enter);
+            }
+        });
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
         let list = Rc::downgrade(self);
@@ -201,6 +209,7 @@ impl List {
             gdk::Key::Page_Down | gdk::Key::KP_Page_Down => self.step(FAR),
             gdk::Key::Home | gdk::Key::KP_Home => self.step(isize::MIN),
             gdk::Key::End | gdk::Key::KP_End => self.step(isize::MAX),
+            gdk::Key::Delete | gdk::Key::KP_Delete => self.hear(Pressed::Remove),
             gdk::Key::Left | gdk::Key::KP_Left => self.hear(Pressed::Turn(-1)),
             gdk::Key::Right | gdk::Key::KP_Right => self.hear(Pressed::Turn(1)),
             _ => return false,

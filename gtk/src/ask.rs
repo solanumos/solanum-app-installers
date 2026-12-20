@@ -1,0 +1,101 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use solanum_common::look::gtk::prelude::*;
+use solanum_common::look::gtk::{self, gdk, glib};
+use solanum_common::words::t;
+
+use crate::row::caption;
+
+const WIDE: i32 = 56;
+
+type Done = Rc<RefCell<Option<Box<dyn FnOnce(bool)>>>>;
+
+pub struct Question<'a> {
+    pub text: &'a str,
+    pub lines: &'a [String],
+    pub go: &'a str,
+    pub risky: bool,
+}
+
+fn answered(done: &Done, window: &gtk::Window, agreed: bool) {
+    let done = done.take();
+    if let Some(done) = done {
+        done(agreed);
+    }
+    window.close();
+}
+
+fn dialog(parent: &gtk::ApplicationWindow, text: &str) -> gtk::Window {
+    let window: gtk::Window = glib::Object::builder()
+        .property("accessible-role", gtk::AccessibleRole::Dialog)
+        .property("transient-for", parent)
+        .property("destroy-with-parent", true)
+        .property("modal", true)
+        .property("resizable", false)
+        .property("title", text)
+        .build();
+    window.add_css_class("dialog");
+    window
+}
+
+fn words(text: &str, class: &str) -> gtk::Label {
+    let label = caption(text, class);
+    label.set_wrap(true);
+    label.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+    label.set_width_chars(WIDE);
+    label.set_max_width_chars(WIDE);
+    label
+}
+
+fn button(word: &str, done: &Done, window: &gtk::Window, agreed: bool) -> gtk::Button {
+    let button = gtk::Button::with_label(word);
+    let (done, window) = (done.clone(), window.downgrade());
+    button.connect_clicked(move |_| {
+        if let Some(window) = window.upgrade() {
+            answered(&done, &window, agreed);
+        }
+    });
+    button
+}
+
+pub fn agree(
+    parent: &gtk::ApplicationWindow,
+    question: Question,
+    agreed: impl FnOnce(bool) + 'static,
+) {
+    let window = dialog(parent, question.text);
+    let done: Done = Rc::new(RefCell::new(Some(Box::new(agreed))));
+    let column = gtk::Box::new(gtk::Orientation::Vertical, 16);
+    column.append(&words(question.text, "question"));
+    for line in question.lines {
+        column.append(&words(line, "line"));
+    }
+    let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    buttons.set_halign(gtk::Align::End);
+    let back = button(&t("Go back", &[]), &done, &window, false);
+    buttons.append(&back);
+    let go = (!question.go.is_empty()).then(|| button(question.go, &done, &window, true));
+    go.iter().for_each(|go| buttons.append(go));
+    column.append(&buttons);
+    window.set_child(Some(&column));
+    let keys = gtk::EventControllerKey::new();
+    let (leaves, own) = (done.clone(), window.downgrade());
+    keys.connect_key_pressed(move |_, key, _, _| {
+        let window = own.upgrade().filter(|_| key == gdk::Key::Escape);
+        if let Some(window) = &window {
+            answered(&leaves, window, false);
+        }
+        glib::Propagation::from(window.is_some())
+    });
+    window.add_controller(keys);
+    window.connect_close_request(move |_| {
+        let done = done.take();
+        if let Some(done) = done {
+            done(false);
+        }
+        glib::Propagation::Proceed
+    });
+    window.present();
+    go.filter(|_| !question.risky).unwrap_or(back).grab_focus();
+}

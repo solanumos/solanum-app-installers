@@ -1,5 +1,7 @@
+use std::cell::RefCell;
 use std::rc::Rc;
 
+use software_core::actions::Action;
 use software_core::history::Did;
 use software_core::items::{Details, Entry, Item};
 use software_core::sizes::{listed, size};
@@ -24,6 +26,8 @@ pub struct Pane {
     detail: gtk::Label,
     facts: gtk::Label,
     maker: gtk::Label,
+    buttons: gtk::Box,
+    offered: RefCell<Vec<String>>,
     command: gtk::Label,
     about: gtk::Label,
     holds: gtk::Label,
@@ -105,6 +109,8 @@ impl Pane {
         let icon = Icon::new(BIG);
         let (name, detail) = (wrapped("title"), wrapped("help"));
         let head = head(&icon.image, [&name, &detail]);
+        let buttons = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        buttons.set_halign(gtk::Align::Start);
         let (facts, maker) = (wrapped("help"), wrapped("help"));
         let (about, holds) = (wrapped("about"), wrapped("help"));
         let command = wrapped("code");
@@ -114,10 +120,11 @@ impl Pane {
         let home = home(&address);
         let column = gtk::Box::new(gtk::Orientation::Vertical, 16);
         column.add_css_class("pane");
-        let parts: [&gtk::Widget; 8] = [
+        let parts: [&gtk::Widget; 9] = [
             head.upcast_ref(),
             facts.upcast_ref(),
             maker.upcast_ref(),
+            buttons.upcast_ref(),
             command.upcast_ref(),
             shot.root.upcast_ref(),
             about.upcast_ref(),
@@ -140,6 +147,8 @@ impl Pane {
             detail,
             facts,
             maker,
+            buttons,
+            offered: RefCell::default(),
             command,
             about,
             holds,
@@ -192,5 +201,27 @@ impl Pane {
         self.address.set_text(&details.homepage);
         self.home.set_visible(!details.homepage.is_empty());
         self.shot.offer(&details.shots);
+    }
+
+    pub fn offer(&self, actions: &[Action], pressed: impl Fn(usize) + Clone + 'static) -> bool {
+        let labels: Vec<String> = actions.iter().map(|action| action.label.clone()).collect();
+        if *self.offered.borrow() == labels {
+            return false;
+        }
+        let focus = self.buttons.root().and_then(|root| root.focus());
+        let held = focus.is_some_and(|focus| focus.is_ancestor(&self.buttons));
+        while let Some(button) = self.buttons.first_child() {
+            self.buttons.remove(&button);
+        }
+        for (at, label) in labels.iter().enumerate() {
+            let button = gtk::Button::with_label(label);
+            let pressed = pressed.clone();
+            button.connect_clicked(move |_| pressed(at));
+            self.buttons.append(&button);
+        }
+        self.buttons.set_visible(!labels.is_empty());
+        self.offered.replace(labels);
+        let first = self.buttons.first_child().filter(|_| held);
+        held && !first.is_some_and(|button| button.grab_focus())
     }
 }

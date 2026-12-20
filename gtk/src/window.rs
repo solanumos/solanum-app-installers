@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 use software_core::history::{self, Past};
 use software_core::items::Entry;
+use software_core::job::Job;
 use software_core::keys;
 use software_core::lists::View;
 use software_core::model::{Ask, Model};
@@ -16,6 +17,7 @@ use solanum_common::words::t;
 use crate::frame::{Frame, Moved};
 use crate::icons::Icons;
 use crate::list::{List, Pressed};
+use crate::notice::Notice;
 use crate::pane::Pane;
 
 const WIDE: i32 = 1180;
@@ -28,12 +30,15 @@ pub struct Window {
     pub list: Rc<List>,
     pub pane: Pane,
     pub icons: Icons,
+    pub notice: Notice,
     pub model: Model,
     pub page: Cell<Page>,
+    pub view: Cell<View>,
     pub ready: Cell<bool>,
     pub aim: RefCell<Option<String>>,
     places: RefCell<HashMap<Page, Entry>>,
     shown: RefCell<(Option<Page>, String)>,
+    pub job: RefCell<Option<Job>>,
     pub past: RefCell<Vec<Past>>,
     entering: Cell<bool>,
     middle: gtk::Box,
@@ -61,12 +66,15 @@ impl Window {
             list: List::new(icons.clone()),
             pane: Pane::new(icons.clone()),
             icons,
+            notice: Notice::new(),
             model,
             page: Cell::new(Page::Apps),
+            view: Cell::default(),
             ready: Cell::new(false),
             aim: RefCell::default(),
             places: RefCell::default(),
             shown: RefCell::default(),
+            job: RefCell::default(),
             past: RefCell::default(),
             entering: Cell::new(true),
             middle: gtk::Box::new(gtk::Orientation::Horizontal, 0),
@@ -84,6 +92,7 @@ impl Window {
         self.middle.append(&self.pane.root);
         let body = &self.frame.body;
         body.append(&self.middle);
+        self.frame.foot.append(&self.notice.root);
         self.window.set_child(Some(&self.frame.root));
         self.frame.select(Some(Page::Apps));
     }
@@ -265,11 +274,12 @@ impl Window {
         }
         match (searching, page) {
             (true, Page::Packages) => {
-                self.model.ask(Ask::Packages(query, false));
+                let only = self.view.get().only_installed;
+                self.model.ask(Ask::Packages(query, only));
             }
             (true, _) => self.model.ask(Ask::Search(query)),
             (false, Page::Running) => self.fill(self.went()),
-            (false, _) => self.model.ask(Ask::Page(page, View::default())),
+            (false, _) => self.model.ask(Ask::Page(page, self.view.get())),
         }
     }
 
@@ -285,7 +295,8 @@ impl Window {
     }
 
     pub fn went(&self) -> Vec<Entry> {
-        history::entries(None, &[], &self.past.borrow())
+        let job = self.job.borrow();
+        history::entries(job.as_ref(), &[], &self.past.borrow())
     }
 
     pub fn fill(self: &Rc<Self>, entries: Vec<Entry>) {
@@ -320,13 +331,14 @@ impl Window {
     }
 
     pub fn hint(&self) {
+        let entry = self.list.current();
         let searching = !self.frame.query().is_empty();
         let mut pairs: Vec<keys::Hint> = match () {
             _ if self.frame.listing() => {
                 vec![("Up Down", t("pages", &[])), ("Enter", t("open", &[]))]
             }
             _ if self.frame.typing() => vec![("Down", t("results", &[]))],
-            _ if self.list.held() => vec![("Up Down", t("move", &[]))],
+            _ if self.list.held() => keys::hints(entry.as_ref(), 0),
             _ => vec![("Enter", t("press", &[]))],
         };
         if self.list.held() && self.pane.root.is_visible() && self.pane.shot.any() {
@@ -344,6 +356,8 @@ impl Window {
     pub fn pressed(self: &Rc<Self>, pressed: Pressed) {
         match pressed {
             Pressed::Moved => self.looked(),
+            Pressed::Enter => self.act(0),
+            Pressed::Remove => self.remove(),
             Pressed::Turn(step) if self.pane.root.is_visible() => self.pane.shot.turn(step),
             Pressed::Turn(_) => {}
         }

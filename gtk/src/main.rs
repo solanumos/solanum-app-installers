@@ -1,9 +1,11 @@
 mod act;
+mod ask;
 mod frame;
 mod front;
 mod icons;
 mod lines;
 mod list;
+mod notice;
 mod pane;
 mod row;
 mod sheet;
