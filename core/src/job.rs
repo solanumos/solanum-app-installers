@@ -84,8 +84,7 @@ impl Piece {
     }
 
     pub fn again(&self) -> Option<String> {
-        let (act, key) = (self.change.act.word(), &self.change.key);
-        (self.status == Status::Fail).then(|| format!("solanum-software {act} {key}"))
+        (self.status == Status::Fail).then(|| self.change.command())
     }
 }
 

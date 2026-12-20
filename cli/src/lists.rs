@@ -150,11 +150,7 @@ fn facts(item: &Item, details: &Details) -> String {
 
 fn planned(item: &Item) -> Vec<String> {
     let change = item.change();
-    let mut lines = vec![format!(
-        "solanum-software {} {}",
-        change.act.word(),
-        item.key
-    )];
+    let mut lines = vec![change.command()];
     match Preview::make(&[change]) {
         Ok(preview) => match preview.refused() {
             Some(why) => lines.push(why),

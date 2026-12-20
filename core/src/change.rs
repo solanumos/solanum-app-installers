@@ -125,6 +125,10 @@ impl Change {
         let (act, key) = text.split_once(':')?;
         Some(Change::new(Act::named(act)?, Key::parse(key)?))
     }
+
+    pub fn command(&self) -> String {
+        format!("solanum-software {} {}", self.act.word(), self.key)
+    }
 }
 
 impl fmt::Display for Key {

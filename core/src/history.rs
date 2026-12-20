@@ -83,6 +83,11 @@ impl Did {
             None => self.name.clone(),
         }
     }
+
+    pub fn again(&self) -> Option<String> {
+        let change = Change::parse(&self.change).filter(|_| self.outcome == Outcome::Failed);
+        change.map(|change| change.command())
+    }
 }
 
 impl Past {
