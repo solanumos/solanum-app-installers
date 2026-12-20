@@ -4,25 +4,24 @@ use std::time::Duration;
 
 use software_core::job::{Job, Named};
 use software_core::model::Setting;
-use software_core::runner::{HELPER, Heard, Runner};
+use software_core::runner::{Heard, Runner};
 use software_core::{after, now, stop};
-use solanum_common::events::{self, Ending, Event, Kind};
+use solanum_common::events::{self, Answer, Ending, Event, Kind};
+use solanum_common::log;
 use solanum_common::status::Status;
 use solanum_common::words::t;
-use solanum_common::{log, privilege};
 
 use crate::terminal::{self, Echo, Shown};
 use crate::{Done, Options};
 
 const TICK: Duration = Duration::from_millis(100);
-const LONGEST: Duration = Duration::from_secs(25 * 60 * 60);
 
 pub struct Asked<'a> {
     pub words: Vec<String>,
     pub job: Job,
     pub waiting: &'a [Named],
     pub said: &'a [String],
-    pub yes: bool,
+    pub options: Options,
 }
 
 pub fn code(ending: Option<&Ending>) -> ExitCode {
@@ -32,33 +31,27 @@ pub fn code(ending: Option<&Ending>) -> ExitCode {
     }
 }
 
-pub fn relayed(words: &[String]) -> Done {
-    terminal::end_with_pipe(false);
-    let Some((verb, args)) = words.split_first() else {
-        return Ok(ExitCode::FAILURE);
-    };
-    let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    let root = privilege::root(HELPER).verb(verb, &args).within(LONGEST);
-    let started = root
-        .run()
-        .map_err(|error| t("software-helper can't start: %s", &[&error]))?;
-    Ok(match events::relay(started) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(ending) => code(Some(&ending)),
-    })
-}
-
-fn answer(asked: &Asked, shown: &mut Shown, event: &Event) -> String {
+fn answer(asked: &Asked, shown: &mut Shown, event: &Event) -> Option<String> {
     shown.clear();
-    let ahead = asked.yes || asked.said.contains(&event.text);
-    let item = match ahead || terminal::agreed(&event.text) {
+    let known = asked.options.yes || asked.said.contains(&event.text);
+    if asked.options.events && !known {
+        return match events::ask(event) {
+            Answer::Given(answer) => Some(answer),
+            Answer::Stopped => None,
+        };
+    }
+    let item = match known || terminal::agreed(&event.text) {
         true => event.items.last(),
         false => event.items.first(),
     };
-    item.cloned().unwrap_or_default()
+    Some(item.cloned().unwrap_or_default())
 }
 
-fn tell(job: &Job, shown: &mut Shown, event: &Event) {
+fn tell(asked: &Asked, shown: &mut Shown, event: &Event) {
+    if asked.options.events {
+        return events::send(event);
+    }
+    let job = &asked.job;
     let several = job.current().filter(|_| job.pieces.len() > 1);
     if let (Kind::Rule, Some(piece)) = (event.kind, several) {
         return shown.heading(&piece.label());
@@ -88,8 +81,28 @@ fn noted(asked: &Asked) {
     }
 }
 
+fn heard(asked: &mut Asked, shown: &mut Shown, runner: &Runner, event: &Event) {
+    let first = !asked.job.started && event.kind == Kind::Busy;
+    asked.job.heard(event);
+    if event.kind.asks() {
+        match answer(asked, shown, event) {
+            Some(answer) => runner.answer(&answer),
+            None => runner.stop(),
+        }
+    } else if asked.options.events || !first && !asked.said.contains(&event.text) {
+        tell(asked, shown, event);
+    }
+    if matches!(event.kind, Kind::Rule | Kind::Result) {
+        noted(asked);
+    }
+}
+
+fn stopped(asked: &Asked) -> bool {
+    stop::signalled() || asked.options.events && events::stopped()
+}
+
 fn followed(asked: &mut Asked, shown: &mut Shown) -> Result<(), String> {
-    let (sender, heard) = mpsc::channel();
+    let (sender, told) = mpsc::channel();
     let runner = Runner::start(&asked.words, move |heard| {
         let _ = sender.send(heard);
     });
@@ -97,24 +110,14 @@ fn followed(asked: &mut Asked, shown: &mut Shown) -> Result<(), String> {
     noted(asked);
     let mut stopping = false;
     loop {
-        if stop::signalled() && !stopping {
+        if stopped(asked) && !stopping {
             stopping = true;
             runner.stop();
-            shown.note(&t("Stopping before the next change", &[]));
+            let before = Event::new(Kind::Note, &t("Stopping before the next change", &[]));
+            tell(asked, shown, &before);
         }
-        match heard.recv_timeout(TICK) {
-            Ok(Heard::Event(event)) => {
-                let first = !asked.job.started && event.kind == Kind::Busy;
-                asked.job.heard(&event);
-                if event.kind.asks() {
-                    runner.answer(&answer(asked, shown, &event));
-                } else if !first && !asked.said.contains(&event.text) {
-                    tell(&asked.job, shown, &event);
-                }
-                if matches!(event.kind, Kind::Rule | Kind::Result) {
-                    noted(asked);
-                }
-            }
+        match told.recv_timeout(TICK) {
+            Ok(Heard::Event(event)) => heard(asked, shown, &runner, &event),
             Ok(Heard::Ended(ending)) => {
                 asked.job.ended(ending);
                 return Ok(());
@@ -132,28 +135,26 @@ pub fn whole(mut asked: Asked) -> Result<Job, String> {
     let mut shown = Shown::new();
     let followed = followed(&mut asked, &mut shown);
     shown.clear();
-    let job = asked.job;
-    after::over(&job);
+    after::over(&asked.job);
     followed?;
-    if let Some(problem) = job.problem() {
-        shown.line(Status::Fail, &problem);
+    if let Some(problem) = asked.job.problem() {
+        tell(&asked, &mut shown, &Event::new(Kind::Fail, &problem));
     }
-    for again in job.pieces.iter().filter_map(|piece| piece.again()) {
-        shown.note(&t("Try again with: %s", &[&again]));
+    let failed = asked.job.pieces.iter().filter_map(|piece| piece.again());
+    for again in failed {
+        let again = t("Try again with: %s", &[&again]);
+        tell(&asked, &mut shown, &Event::new(Kind::Note, &again));
     }
-    Ok(job)
+    Ok(asked.job)
 }
 
 pub fn setting(setting: &Setting, options: Options) -> Done {
-    if options.events {
-        return relayed(&setting.words());
-    }
     let job = whole(Asked {
         words: setting.words(),
         job: Job::default(),
         waiting: &[],
         said: &[],
-        yes: options.yes,
+        options,
     })?;
     Ok(code(job.ending.as_ref()))
 }

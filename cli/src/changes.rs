@@ -27,6 +27,14 @@ fn say(text: &str, options: Options) {
     }
 }
 
+fn left(named: &Named, options: Options) {
+    let left = t("Not run: %s", &[&named.name]);
+    match options.events {
+        true => events::send(&Event::new(Kind::Skip, &left)),
+        false => Shown::new().line(Status::NotRun, &left),
+    }
+}
+
 fn wanted(act: Act, item: &Item, options: Options) -> Option<Named> {
     if item.acts().contains(&act) {
         return Some(Named {
@@ -75,13 +83,11 @@ fn batches(changes: Vec<Named>, said: &[String], options: Options) -> Done {
             job: Job::new(&batch),
             waiting: queue.waiting(),
             said,
-            yes: options.yes,
+            options,
         })?;
         if !job.ok() {
-            let mut shown = Shown::new();
             for named in queue.clear() {
-                let left = t("Not run: %s", &[&named.name]);
-                shown.line(Status::NotRun, &left);
+                left(&named, options);
             }
             return Ok(run::code(job.ending.as_ref()));
         }
@@ -100,10 +106,10 @@ fn started(store: &Store, changes: Vec<Named>, options: Options) -> Done {
     if others.is_empty() {
         return Ok(ExitCode::SUCCESS);
     }
-    if options.events {
-        return run::relayed(&model::changes(&others));
-    }
-    let said = previewed(&others, options)?;
+    let said = match options.events {
+        true => Vec::new(),
+        false => previewed(&others, options)?,
+    };
     batches(others, &said, options)
 }
 
