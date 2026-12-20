@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
 use solanum_common::events::{Event, Kind as Said};
-use solanum_common::log;
 use solanum_common::words::t;
+use solanum_common::{log, run};
 
 use crate::catalogue::{App, Source};
 use crate::change::{Act, Change, Key, Kind};
@@ -21,6 +21,8 @@ use crate::queue::Queue;
 use crate::runner::{CHANGES, Heard, Runner};
 use crate::store::Store;
 use crate::{after, databases, now, shots, web};
+
+const PROGRAM: &str = "solanum-software";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Setting {
@@ -48,6 +50,7 @@ pub enum Ask {
     Run(Vec<Named>),
     Set(Setting),
     AddSite(String, String, String),
+    OpenSite(String),
     RemoveSite(String),
     Database(Care, String),
     Shot(String),
@@ -253,6 +256,10 @@ impl Worker {
                     Told::Said(site.map(|site| t("%s is in the launcher", &[&site.name])))
                 });
             }
+            Ask::OpenSite(slug) => match run::detach(PROGRAM, &["web", "open", &slug]) {
+                Ok(()) => return,
+                Err(error) => Told::Said(Err(t("%s didn't start: %s", &[&PROGRAM, &error]))),
+            },
             Ask::RemoveSite(name) => {
                 Told::Said(web::remove(&name).map(|site| t("%s is removed", &[&site.name])))
             }
