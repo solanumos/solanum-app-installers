@@ -11,6 +11,7 @@ pub mod follow;
 pub mod history;
 pub mod items;
 pub mod job;
+pub mod keys;
 pub mod kits;
 pub mod languages;
 pub mod lists;
