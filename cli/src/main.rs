@@ -4,6 +4,7 @@ mod places;
 mod queue;
 mod run;
 mod terminal;
+mod window;
 mod yours;
 
 use std::env;
@@ -12,7 +13,8 @@ use std::process::ExitCode;
 use solanum_common::words::{self, t};
 use solanum_common::{events, log};
 
-const USAGE: &str = "usage: solanum-software list [PAGE] [--installed] [--json]
+const USAGE: &str = "usage: solanum-software [open PAGE [THING]]
+       solanum-software list [PAGE] [--installed] [--json]
        solanum-software search WORDS... [--json]
        solanum-software show THING [--json]
        solanum-software install THING... [--yes] [--events]
@@ -25,7 +27,8 @@ const USAGE: &str = "usage: solanum-software list [PAGE] [--installed] [--json]
        solanum-software databases [start NAME | stop NAME | remove NAME] [--yes] [--json]
        solanum-software web [add NAME ADDRESS [ICON] | remove NAME | open NAME] [--json]
 
-A PAGE is apps, installed, debian, flathub, packages, tools, extras or web. A THING
+With no words it opens the window, and open goes to a page in it. A PAGE is apps,
+installed, debian, flathub, packages, tools, extras, web or running. A THING
 is one of Solanum's picks (gimp), a dev tool or an extra (docker, gaming), a Debian
 package or a Flathub app's ID. app:, tool:, extra:, package: or flatpak: before it
 says which one you mean. install and remove say what goes along, and ask first when
@@ -90,6 +93,8 @@ fn fits(words: &[&str], options: &[String]) -> bool {
 
 fn act(words: &[&str], options: Options) -> Option<Done> {
     Some(match words {
+        [] if window::there() => window::start(&[]),
+        ["open", page @ ..] if matches!(page.len(), 1 | 2) => window::open(page, options),
         ["list"] => lists::page("apps", options),
         ["list", page] => lists::page(page, options),
         ["search", words @ ..] if !words.is_empty() => lists::search(&words.join(" "), options),
