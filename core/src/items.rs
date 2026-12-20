@@ -1,3 +1,5 @@
+use std::thread;
+
 use serde::Serialize;
 use solanum_common::words::t;
 
@@ -25,6 +27,8 @@ pub struct Item {
     pub icon: String,
     pub stock: String,
 }
+
+const MANY: usize = 2000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Press {
@@ -66,6 +70,26 @@ pub struct Details {
     pub version: String,
     pub download: u64,
     pub packages: Vec<String>,
+}
+
+pub fn near(entries: &[Entry], from: usize, forward: bool) -> Option<usize> {
+    let chosen = |at: &usize| entries.get(*at).is_some_and(Entry::chosen);
+    match forward {
+        true => (from..entries.len()).find(chosen),
+        false => (0..=from).rev().find(chosen),
+    }
+}
+
+pub fn step(entries: &[Entry], now: usize, by: isize) -> Option<usize> {
+    let last = entries.len().checked_sub(1)?;
+    let aim = now.min(last).saturating_add_signed(by).min(last);
+    near(entries, aim, by > 0).or_else(|| near(entries, aim, by <= 0))
+}
+
+pub fn retire(entries: Vec<Entry>) {
+    if entries.len() > MANY {
+        thread::spawn(move || drop(entries));
+    }
 }
 
 impl Item {

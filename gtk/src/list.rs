@@ -1,11 +1,10 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::thread;
 
 use software_core::change::{Act, Kind};
 use software_core::desk::{Aim, Desk};
-use software_core::items::Entry;
+use software_core::items::{Entry, near, retire, step};
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::gtk::{self, gdk, glib};
 use solanum_common::words::t;
@@ -15,7 +14,6 @@ use crate::lines::Lines;
 use crate::row::Row;
 
 const FAR: isize = 10;
-const MANY: usize = 2000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pressed {
@@ -59,12 +57,6 @@ fn folded(entries: Vec<Entry>) -> (Vec<Entry>, HashMap<usize, String>) {
         }
     }
     (rows, headings)
-}
-
-fn retire(entries: Vec<Entry>) {
-    if entries.len() > MANY {
-        thread::spawn(move || drop(entries));
-    }
 }
 
 fn described(heading: &str, entry: &Entry, marked: Option<Act>) -> String {
@@ -235,27 +227,17 @@ impl List {
         true
     }
 
-    fn near(&self, from: usize, forward: bool) -> Option<usize> {
-        let entries = self.entries.borrow();
-        let chosen = |at: &usize| entries.get(*at).is_some_and(Entry::chosen);
-        match forward {
-            true => (from..entries.len()).find(chosen),
-            false => (0..=from).rev().find(chosen),
-        }
+    fn first(&self) -> Option<usize> {
+        near(&self.entries.borrow(), 0, true)
     }
 
     fn step(&self, by: isize) {
-        let Some(last) = self.entries.borrow().len().checked_sub(1) else {
-            return;
-        };
         let now = match self.picks.selected() {
             gtk::INVALID_LIST_POSITION => 0,
             at => at as usize,
         };
-        let aim = now.min(last).saturating_add_signed(by).min(last);
-        let forward = by > 0;
-        let found = self.near(aim, forward);
-        if let Some(at) = found.or_else(|| self.near(aim, !forward)) {
+        let to = step(&self.entries.borrow(), now, by);
+        if let Some(at) = to {
             self.go(at, true);
         }
     }
@@ -281,7 +263,7 @@ impl List {
     pub fn enter(&self) -> bool {
         let at = self.picks.selected() as usize;
         let there = self.entries.borrow().get(at).is_some_and(Entry::chosen);
-        let at = Some(at).filter(|_| there).or_else(|| self.near(0, true));
+        let at = Some(at).filter(|_| there).or_else(|| self.first());
         if let Some(at) = at {
             self.go(at, true);
         }
@@ -310,7 +292,7 @@ impl List {
             self.lines.reset(count);
         }
         let now = self.picks.selected() as usize;
-        let at = at.or_else(|| self.near(0, true));
+        let at = at.or_else(|| self.first());
         if let Some(at) = at.filter(|at| focus || *at != now) {
             self.go(at, focus);
         }
