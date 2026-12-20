@@ -16,6 +16,7 @@ use super::text::{beating, bold, cut, dim, flip, pad, tail, wide, wrap};
 
 const SIDE: usize = 18;
 const SIDE_MOST: usize = 28;
+const WIDE: usize = 120;
 const ROOMY: usize = 16;
 const STRIP: usize = 2;
 const JOB: usize = 14;
@@ -112,15 +113,26 @@ impl Pages {
             .unwrap_or(0)
             .clamp(SIDE, SIDE_MOST)
             .min(width / 3);
-        let strip = height >= ROOMY && !self.desk.on(Page::Running);
+        let pane = match width >= WIDE {
+            true => (width - side) * 2 / 5,
+            false => 0,
+        };
+        let strip = pane == 0 && height >= ROOMY && !self.desk.on(Page::Running);
         let foot = self.foot(width, strip);
         let top = height.saturating_sub(foot.len());
-        let body = width.saturating_sub(side + 2);
+        let body = width.saturating_sub(side + 2 + pane);
+        let gap = usize::from(pane > 0);
         put(frame, self.side(side, top), [0, 0, side, top]);
         let wall = |_| Line::from(dim("│"));
         put(frame, (0..top).map(wall).collect(), [side, 0, 1, top]);
-        let lines = self.body(body, top);
+        let lines = self.body(body - gap, top);
         put(frame, lines, [side + 2, 0, body, top]);
+        if pane > 0 {
+            let lines = self.beside(pane - 3);
+            let far = side + 2 + body;
+            put(frame, (0..top).map(wall).collect(), [far, 0, 1, top]);
+            put(frame, lines, [side + 4 + body, 0, pane - 3, top]);
+        }
         put(frame, foot, [0, top, width, height - top]);
     }
 
@@ -183,6 +195,16 @@ impl Pages {
         let place = self.list.place(width, room);
         lines.insert(0, self.title(&title, place, width));
         lines.extend(self.list.draw(&self.desk, held, width, room));
+        lines
+    }
+
+    fn beside(&self, width: usize) -> Lines {
+        let Some(entry) = self.list.current().filter(|entry| entry.chosen()) else {
+            return Vec::new();
+        };
+        let name = entry.face(None).name;
+        let mut lines = vec![Line::from(bold(cut(&name, width))), Line::default()];
+        lines.extend(Text::of(entry, &self.known(entry)).lines(width));
         lines
     }
 
