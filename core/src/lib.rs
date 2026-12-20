@@ -22,6 +22,7 @@ pub mod releases;
 pub mod runner;
 pub mod search;
 pub mod sizes;
+pub mod stop;
 pub mod store;
 pub mod vendors;
 pub mod web;
