@@ -144,13 +144,24 @@ pub fn keep_ports(ports: Ports) -> Result<(), Trouble> {
     if !running || quiet(120, SYSTEMCTL, &["restart", "docker.service"]) {
         return Ok(());
     }
-    match before {
-        Some(before) => written(&before)?,
-        None => {
-            let _ = fs::remove_file(DAEMON);
-        }
+    put_back(before)
+}
+
+fn put_back(before: Option<Vec<u8>>) -> Result<(), Trouble> {
+    let restored = match before {
+        Some(before) => written(&before),
+        None => fs::remove_file(DAEMON)
+            .map_err(|error| Trouble::Failed(t("%s can't be removed: %s", &[&DAEMON, &error]))),
+    };
+    if let Err(why) = restored {
+        let lost =
+            "Docker didn't start with that, and its settings from before can't be put back: %s";
+        return Err(Trouble::Failed(t(lost, &[&why])));
     }
-    quiet(120, SYSTEMCTL, &["restart", "docker.service"]);
+    if !quiet(120, SYSTEMCTL, &["restart", "docker.service"]) {
+        let down = "Docker didn't start with that, nor again with its settings from before. journalctl -u docker says why";
+        return Err(Trouble::Failed(t(down, &[])));
+    }
     let back = "Docker didn't start with that, so its settings are as they were. journalctl -u docker says why";
     Err(Trouble::Failed(t(back, &[])))
 }
