@@ -96,13 +96,20 @@ impl Entry {
             .iter()
             .find(|(key, _)| key.eq_ignore_ascii_case(field))?;
         let components: Vec<&str> = self.policies.keys().map(String::as_str).collect();
-        Some(plain(value)?.replace(COMPONENTS, &components.join(" ")))
+        let value = plain(value)?.replace(COMPONENTS, &components.join(" "));
+        (!value.trim().is_empty()).then(|| value.trim().to_string())
+    }
+
+    fn has(&self, field: &str) -> bool {
+        self.source
+            .keys()
+            .any(|key| key.eq_ignore_ascii_case(field))
     }
 
     fn source(&self, name: &str) -> Result<String, String> {
         let odd = || {
             t(
-                "The entry of %s has no address or suite apt can use",
+                "The entry of %s has no address, suite or components apt can use",
                 &[&name],
             )
         };
@@ -118,7 +125,7 @@ impl Entry {
         for field in FIELDS {
             match self.value(field) {
                 Some(value) => text.push_str(&format!("{field}: {value}\n")),
-                None if field == "Components" => {}
+                None if field == "Components" && !self.has(field) => {}
                 None => return Err(odd()),
             }
         }
