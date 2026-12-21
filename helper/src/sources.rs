@@ -18,7 +18,10 @@ pub fn ready(work: &Work, names: &[String]) -> Result<(), Trouble> {
             Err(stopped) => return Err(stopped),
         }
     }
-    packages::refresh(work)?;
+    if let Err(stopped) = packages::refresh(work) {
+        work.added().iter().for_each(|name| vendors::forget(name));
+        return Err(stopped);
+    }
     let unreached = vendors::unreached(&work.added());
     for name in &unreached {
         vendors::forget(name);
@@ -39,7 +42,10 @@ fn repository(work: &Work, name: &str) -> Result<(), Trouble> {
         );
         return Ok(());
     }
-    packages::refresh(work)?;
+    if let Err(stopped) = packages::refresh(work) {
+        vendors::forget(name);
+        return Err(stopped);
+    }
     let names = [name.to_string()];
     if !vendors::unreached(&names).is_empty() {
         vendors::forget(name);
