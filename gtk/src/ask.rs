@@ -77,6 +77,9 @@ pub fn agree(
     let back = button(&t("Go back", &[]), &done, &window, false);
     buttons.append(&back);
     let go = button(&question.go, &done, &window, true);
+    if !question.risky {
+        go.add_css_class("main");
+    }
     buttons.append(&go);
     column.append(&buttons);
     window.set_child(Some(&column));

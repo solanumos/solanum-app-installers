@@ -196,8 +196,11 @@ impl Pane {
         while let Some(button) = self.buttons.first_child() {
             self.buttons.remove(&button);
         }
-        for (at, label) in labels.iter().enumerate() {
-            let button = gtk::Button::with_label(label);
+        for (at, action) in actions.iter().enumerate() {
+            let button = gtk::Button::with_label(&action.label);
+            if at == 0 && !action.does.removes() {
+                button.add_css_class("main");
+            }
             let pressed = pressed.clone();
             button.connect_clicked(move |_| pressed(at));
             self.buttons.append(&button);
