@@ -54,7 +54,7 @@ impl Page {
 
     pub fn label(self) -> String {
         let label = match self {
-            Page::Apps => "Apps",
+            Page::Apps => "Solanum's picks",
             Page::Installed => "Installed",
             Page::Debian => "Debian apps",
             Page::Flathub => "Flathub",
@@ -69,23 +69,23 @@ impl Page {
 
     pub fn help(self) -> String {
         let help = match self {
-            Page::Apps => "Solanum's own picks, by kind.",
-            Page::Installed => {
-                "Every app you have, from Solanum's picks, Debian and Flathub, with the space it takes."
+            Page::Apps => {
+                "Apps that fit in, from Debian, from Flathub or straight from their makers"
             }
-            Page::Debian => "Debian's desktop apps, by kind.",
+            Page::Installed => "Every app you have, with the space it takes",
+            Page::Debian => "Every desktop app in Debian, by kind",
             Page::Flathub => {
-                "Apps from their makers, each packed with what it needs and kept apart from the system."
+                "Apps from their makers, each packed with what it needs and kept apart from the system"
             }
-            Page::Packages => "Every package Debian has, with its one-line description.",
-            Page::Tools => {
-                "Containers, languages, editors and databases, each set up whole and ready to use."
+            Page::Packages => {
+                "Everything Debian has, including tools and libraries without a window"
             }
+            Page::Tools => "Containers, languages, editors and databases, each set up whole",
             Page::Extras => {
-                "Larger parts of the system you can add: gaming, printing, virtual machines and more."
+                "Larger parts of the system: gaming, printing, virtual machines and more"
             }
-            Page::Web => "Websites that open in a window of their own, from the launcher.",
-            Page::Running => "What is being installed or removed now, and how it went before.",
+            Page::Web => "Websites as apps: a window of their own, and a place in the launcher",
+            Page::Running => "What's being installed or removed now, and how it went before",
         };
         t(help, &[])
     }
