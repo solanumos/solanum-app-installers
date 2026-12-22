@@ -56,6 +56,9 @@ impl Notice {
         }
         self.root
             .announce(text, gtk::AccessibleAnnouncementPriority::High);
+        if status == Status::Fail {
+            return;
+        }
         let (root, hides) = (self.root.clone(), self.hides.clone());
         let id = glib::timeout_add_local_once(SHOWN, move || {
             hides.take();

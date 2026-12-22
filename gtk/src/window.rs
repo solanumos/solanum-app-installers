@@ -380,6 +380,9 @@ impl Window {
     }
 
     pub fn pressed(self: &Rc<Self>, pressed: Pressed) {
+        if matches!(pressed, Pressed::Enter | Pressed::Mark | Pressed::Remove) {
+            self.notice.hide();
+        }
         match pressed {
             Pressed::Moved => self.looked(),
             Pressed::Enter => self.act(Desk::enter),
