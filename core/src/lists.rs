@@ -58,7 +58,8 @@ fn containers() -> Vec<Entry> {
             Ok(Ports::All) => (Ports::Localhost, "Every network"),
             Err(_) => (Ports::Localhost, "Unknown"),
         };
-        let detail = "Who can reach a port a container publishes. ufw doesn't guard Docker's ports";
+        let detail =
+            "Who can reach a port a container publishes. The firewall doesn't cover Docker's ports";
         entries.push(button(
             Press::Ports(to),
             "Docker's ports reach",

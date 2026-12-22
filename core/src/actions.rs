@@ -93,7 +93,7 @@ fn ports(ports: Ports) -> Action {
         ),
         Ports::All => (
             "Open them to every network",
-            "Open the ports containers publish to every network this computer is on? ufw doesn't guard them, and Docker restarts, with the containers it runs",
+            "Open the ports containers publish to every network this computer is on? The firewall doesn't cover them, and Docker restarts, with the containers it runs",
         ),
     };
     action(label, Does::Set(Setting::Ports(ports))).asks(t(question, &[]))
