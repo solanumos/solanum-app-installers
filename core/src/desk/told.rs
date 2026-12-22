@@ -16,12 +16,7 @@ fn not_run(left: &[Named]) -> Shows {
 }
 
 fn newest(past: &[Past]) -> Option<Did> {
-    let newest = past.first()?;
-    let did = newest.did.first()?;
-    Some(Did {
-        when: newest.when,
-        ..did.clone()
-    })
+    past.first().and_then(Past::first)
 }
 
 impl Desk {

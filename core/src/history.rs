@@ -135,6 +135,25 @@ impl Did {
 }
 
 impl Past {
+    fn told(&self, did: &Did) -> Did {
+        let mut told = Did {
+            when: self.when,
+            ..did.clone()
+        };
+        if did.outcome == Outcome::NotRun && did.why.is_empty() {
+            let why = match self.did.iter().any(Did::failed) {
+                true => "A change before it failed, so it didn't run",
+                false => "It was stopped before it ran",
+            };
+            told.why = t(why, &[]);
+        }
+        told
+    }
+
+    pub(crate) fn first(&self) -> Option<Did> {
+        self.did.first().map(|did| self.told(did))
+    }
+
     pub fn stamp(&self) -> String {
         let when = self.when as libc::time_t;
         let mut at: libc::tm = unsafe { std::mem::zeroed() };
@@ -172,11 +191,8 @@ pub fn entries(job: Option<&Job>, waiting: &[Named], past: &[Past]) -> Vec<Entry
             entries.push(Entry::heading(&day));
             last = day;
         }
-        let dated = past.did.iter().map(|did| Did {
-            when: past.when,
-            ..did.clone()
-        });
-        entries.extend(dated.map(Entry::Did));
+        let told = past.did.iter().map(|did| past.told(did));
+        entries.extend(told.map(Entry::Did));
     }
     if entries.is_empty() {
         let none = "Nothing has run yet. What you install and remove shows here, newest first";
