@@ -3,6 +3,7 @@ use solanum_common::status::Status;
 use solanum_common::words::t;
 
 use super::{Desk, Shows};
+use crate::history::{Did, Past};
 use crate::items::Entry;
 use crate::job::{Job, Named, Piece};
 use crate::model::{Ask, Told};
@@ -14,7 +15,20 @@ fn not_run(left: &[Named]) -> Shows {
     Shows::Notice(Status::Warn, t("Not run: %s", &[&listed(&names)]))
 }
 
+fn newest(past: &[Past]) -> Option<Did> {
+    let newest = past.first()?;
+    let did = newest.did.first()?;
+    Some(Did {
+        when: newest.when,
+        ..did.clone()
+    })
+}
+
 impl Desk {
+    fn on_newest(&self, on: Option<&Entry>) -> bool {
+        matches!(on, Some(Entry::Did(did)) if newest(&self.past).as_ref() == Some(did))
+    }
+
     pub fn told(&mut self, told: Told, on: Option<&Entry>) -> Vec<Shows> {
         match told {
             Told::Read(problem) => self.read(problem),
@@ -31,6 +45,9 @@ impl Desk {
             }
             Told::NotRun(left) => vec![not_run(&left)],
             Told::Past(past) => {
+                let newest = newest(&past).filter(|_| self.on_newest(on));
+                let newest = newest.map(|did| did.change);
+                self.thing = newest.or(self.thing.take());
                 self.past = past;
                 self.went_on()
             }
