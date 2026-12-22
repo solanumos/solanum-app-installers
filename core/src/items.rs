@@ -94,6 +94,27 @@ pub fn retire(entries: Vec<Entry>) {
     }
 }
 
+impl Press {
+    pub fn alone(self) -> Option<[String; 2]> {
+        let words = match self {
+            Press::AddFlathub => [
+                "Flathub isn't on this computer yet.",
+                "Adding it fetches its list of apps, and they show here",
+            ],
+            Press::FetchFlathub => [
+                "Flathub is on this computer, but its list of apps isn't yet.",
+                "Fetching it needs the internet, and then they show here",
+            ],
+            Press::AddSite => [
+                "You have no web apps yet.",
+                "One needs a name and an address, and then it's in the launcher",
+            ],
+            _ => return None,
+        };
+        Some(words.map(|text| t(text, &[])))
+    }
+}
+
 impl Item {
     pub fn app(&self) -> bool {
         let described = !(self.icon.is_empty() && self.stock.is_empty());

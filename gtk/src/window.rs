@@ -14,6 +14,7 @@ use crate::form::Form;
 use crate::frame::{Frame, Moved};
 use crate::icons::Icons;
 use crate::list::{List, Pressed};
+use crate::lone::Lone;
 use crate::notice::Notice;
 use crate::pane::Pane;
 use crate::running::Running;
@@ -28,6 +29,7 @@ pub struct Window {
     pub window: gtk::ApplicationWindow,
     pub frame: Rc<Frame>,
     pub list: Rc<List>,
+    pub lone: Lone,
     pub pane: Pane,
     pub icons: Icons,
     pub running: Running,
@@ -61,6 +63,7 @@ impl Window {
             window,
             frame: Frame::new(),
             list: List::new(desk.clone(), icons.clone()),
+            lone: Lone::new(),
             pane: Pane::new(icons.clone()),
             icons,
             running: Running::new(),
@@ -87,6 +90,7 @@ impl Window {
     fn lay_out(&self) {
         let body = &self.frame.body;
         body.append(&self.running.root);
+        body.append(&self.lone.root);
         body.append(&self.list.root);
         body.append(&self.form.root);
         self.frame.across.append(&self.pane.root);
@@ -101,12 +105,15 @@ impl Window {
     pub fn arrange(&self) {
         let desk = self.desk.borrow();
         let form = self.form.root.is_visible();
+        let alone = self.lone.entry().is_some();
         let works = desk.on(Page::Running) && desk.job.is_some();
         let shown = self.list.current().filter(Entry::chosen);
         let told = shown.is_some_and(|entry| !matches!(entry, Entry::Did(_)));
+        let listed = !form && !alone;
         self.running.root.set_visible(works && !form);
-        self.list.root.set_visible(!form);
-        let beside = self.roomy.get() && told && !form;
+        self.lone.root.set_visible(alone && !form);
+        self.list.root.set_visible(listed);
+        let beside = self.roomy.get() && told && listed;
         self.pane.root.set_visible(beside);
     }
 
@@ -121,6 +128,13 @@ impl Window {
         self.list.on_press(move |pressed| {
             if let Some(window) = window.upgrade() {
                 window.pressed(pressed);
+            }
+        });
+        let window = Rc::downgrade(self);
+        self.lone.button.connect_clicked(move |_| {
+            if let Some(window) = window.upgrade() {
+                let entry = window.lone.entry();
+                window.act(|desk, _| desk.press(entry.as_ref(), 0));
             }
         });
         let window = Rc::downgrade(self);
@@ -201,9 +215,10 @@ impl Window {
         self.window.add_controller(keys);
     }
 
-    fn zones(&self) -> [gtk::Widget; 6] {
+    fn zones(&self) -> [gtk::Widget; 7] {
         [
             self.list.root.clone().upcast(),
+            self.lone.root.clone().upcast(),
             self.form.root.clone().upcast(),
             self.running.root.clone().upcast(),
             self.pane.root.clone().upcast(),
@@ -331,7 +346,11 @@ impl Window {
     }
 
     pub fn enter(&self) {
-        self.entering.set(!self.list.enter());
+        let entered = match self.lone.entry() {
+            Some(_) => self.lone.button.grab_focus(),
+            None => self.list.enter(),
+        };
+        self.entering.set(!entered);
         self.hint();
     }
 
@@ -374,8 +393,17 @@ impl Window {
         if entering && entries.iter().any(Entry::chosen) {
             self.entering.set(false);
         }
-        let focus = self.list.held() || entering;
+        let focus = self.list.held() || self.within(&self.lone.root) || entering;
         let mixed = !searching && page == Page::Installed;
+        if self.lone.show(&entries) {
+            self.list.set(Vec::new(), false, false, &aim);
+            self.arrange();
+            if focus {
+                self.lone.button.grab_focus();
+            }
+            return;
+        }
+        self.arrange();
         self.list.set(entries, mixed, focus, &aim);
         let label = match searching {
             true => t("Search", &[]),
@@ -396,6 +424,10 @@ impl Window {
             }
             _ if self.frame.typing() => vec![("Down", t("results", &[]))],
             _ if self.list.held() => keys::hints(entry.as_ref(), marked),
+            _ if self.within(&self.lone.root) => {
+                let word = self.lone.button.label().unwrap_or_default();
+                vec![("Enter", word.to_lowercase())]
+            }
             _ if focus.as_ref().is_some_and(|focus| focus.is::<gtk::Label>()) => {
                 vec![("Ctrl C", t("copy", &[]))]
             }

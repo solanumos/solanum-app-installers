@@ -6,6 +6,7 @@ mod front;
 mod icons;
 mod lines;
 mod list;
+mod lone;
 mod notice;
 mod pane;
 mod row;

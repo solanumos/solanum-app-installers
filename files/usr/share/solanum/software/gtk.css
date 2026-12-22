@@ -135,6 +135,10 @@ box.job label.soft {
   color: var(--soft);
 }
 
+box.lone {
+  padding: 16px 32px;
+}
+
 box.form {
   padding: 8px 32px;
 }
