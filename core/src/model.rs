@@ -281,10 +281,7 @@ impl Worker {
             }
             Ask::Page(page, view) => Told::Rows(store.page(page, &view)),
             Ask::Search(text) => Told::Rows(store.search(&text)),
-            Ask::Packages(text, only) => {
-                let found = store.found_packages(&text, only);
-                Told::Rows(found.into_iter().map(Entry::Item).collect())
-            }
+            Ask::Packages(text, only) => Told::Rows(store.search_packages(&text, only)),
             Ask::Details(key) => Told::Details(key.clone(), store.details(&key)),
             Ask::Preview(changes) => {
                 let preview = Preview::make(&changes);

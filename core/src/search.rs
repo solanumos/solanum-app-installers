@@ -125,4 +125,18 @@ impl Store {
         ));
         entries
     }
+
+    pub fn search_packages(&self, text: &str, only_installed: bool) -> Vec<Entry> {
+        let found = self.found_packages(text, only_installed);
+        if found.is_empty() {
+            let none = match only_installed {
+                true => "No package you have matches. Try fewer words",
+                false => {
+                    "No package matches. Try fewer words, or search from another page for apps and Flathub too"
+                }
+            };
+            return vec![Entry::note(&t(none, &[]))];
+        }
+        found.into_iter().map(Entry::Item).collect()
+    }
 }

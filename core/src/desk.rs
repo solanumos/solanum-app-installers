@@ -142,13 +142,13 @@ impl Desk {
     pub fn head(&self) -> (String, String) {
         let (title, help) = match self.page {
             page if !self.searching() => return (page.label(), page.help()),
-            Page::Packages => ("Packages matching %s", "The best matches, at most 200"),
+            Page::Packages => ("Search the packages", "The best matches, at most 200"),
             _ => (
-                "Matching %s",
+                "Search",
                 "Apps first, then Flathub, then Debian packages, at most 200 of each",
             ),
         };
-        (t(title, &[&self.query]), t(help, &[]))
+        (t(title, &[]), t(help, &[]))
     }
 
     fn now(&self) -> (Page, String, View) {
