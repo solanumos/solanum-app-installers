@@ -21,6 +21,7 @@ pub struct Shot {
     picture: gtk::Picture,
     words: gtk::Label,
     wide: i32,
+    room: Cell<i32>,
     urls: RefCell<Vec<String>>,
     at: Cell<usize>,
     asked: Cell<bool>,
@@ -35,6 +36,8 @@ impl Shot {
     pub fn new(wide: i32) -> Rc<Shot> {
         let show = gtk::Button::with_label(&t("Show screenshots", &[]));
         show.add_css_class("flat");
+        show.set_halign(gtk::Align::Start);
+        show.set_valign(gtk::Align::Center);
         let from = caption("", "help");
         from.set_wrap(true);
         let offer = gtk::Box::new(gtk::Orientation::Horizontal, 8);
@@ -65,6 +68,7 @@ impl Shot {
             picture,
             words,
             wide,
+            room: Cell::new(wide),
             urls: RefCell::default(),
             at: Cell::new(0),
             asked: Cell::new(false),
@@ -90,7 +94,12 @@ impl Shot {
         self.offer.set_visible(true);
         self.button.set_visible(false);
         self.from.set_text(&t("from the internet", &[]));
-        stack(&self.offer, 8, Some(self.wide));
+        stack(&self.offer, 8, Some(self.room.get()));
+    }
+
+    pub fn fit(&self, room: i32) {
+        self.room.set(room);
+        stack(&self.offer, 8, Some(room));
     }
 
     pub fn offer(&self, urls: &[String]) {

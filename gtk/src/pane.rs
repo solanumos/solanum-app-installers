@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use software_core::actions::Action;
@@ -16,13 +16,17 @@ use crate::row::{caption, exact, say, stack};
 use crate::shot::Shot;
 
 pub const WIDE: i32 = 344;
-const ROOM: i32 = 288;
+pub const ROOM: i32 = 288;
 const BIG: i32 = 56;
+const GAP: i32 = 16;
 
 pub struct Pane {
     pub root: gtk::Overlay,
     pub shot: Rc<Shot>,
     pub back: gtk::Button,
+    room: Cell<i32>,
+    top: gtk::Box,
+    head: gtk::Box,
     picture: Picture,
     icons: Icons,
     name: gtk::Label,
@@ -121,20 +125,24 @@ impl Pane {
         let picture = Picture::new(BIG);
         picture.root.set_valign(gtk::Align::Start);
         let (name, detail) = (wrapped("title"), wrapped("help"));
+        exact(&name);
         let names = gtk::Box::new(gtk::Orientation::Vertical, 4);
         names.append(&name);
         names.append(&detail);
         let back = gtk::Button::with_label(&t("Go back", &[]));
         back.add_css_class("flat");
+        back.set_halign(gtk::Align::Start);
         back.set_valign(gtk::Align::Start);
         back.set_visible(false);
-        let head = gtk::Box::new(gtk::Orientation::Horizontal, 16);
+        let head = gtk::Box::new(gtk::Orientation::Horizontal, GAP);
         head.append(&picture.root);
         head.append(&names);
-        head.append(&back);
+        let top = gtk::Box::new(gtk::Orientation::Horizontal, GAP);
+        top.append(&head);
+        top.append(&back);
         let (facts, maker) = (wrapped("help"), wrapped("help"));
         let said = gtk::Box::new(gtk::Orientation::Vertical, 8);
-        said.append(&head);
+        said.append(&top);
         said.append(&facts);
         said.append(&maker);
         let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
@@ -166,6 +174,9 @@ impl Pane {
             root,
             shot,
             back,
+            room: Cell::new(ROOM),
+            top,
+            head,
             picture,
             icons,
             name,
@@ -190,6 +201,24 @@ impl Pane {
             true => self.root.add_css_class("whole"),
             false => self.root.remove_css_class("whole"),
         }
+    }
+
+    pub fn fit(&self, room: i32) {
+        self.room.set(room);
+        let wide = |word: &str| self.name.create_pango_layout(Some(word)).pixel_size().0;
+        let name = self.name.text().split(' ').map(wide).max().unwrap_or(0);
+        let pictured = self.picture.root.get_visible();
+        let picture = if pictured { BIG + GAP } else { 0 };
+        let back = self.back.measure(gtk::Orientation::Horizontal, -1).1 + GAP;
+        let above = self.back.get_visible() && picture + name + back > room;
+        let (way, before) = match above {
+            true => (gtk::Orientation::Vertical, None),
+            false => (gtk::Orientation::Horizontal, Some(&self.head)),
+        };
+        self.top.set_orientation(way);
+        self.top.reorder_child_after(&self.back, before);
+        stack(&self.buttons, 8, Some(room));
+        self.shot.fit(room);
     }
 
     pub fn enter(&self) -> bool {
@@ -268,7 +297,7 @@ impl Pane {
             button.connect_clicked(move |_| pressed(at));
             self.buttons.append(&button);
         }
-        stack(&self.buttons, 8, Some(ROOM));
+        stack(&self.buttons, 8, Some(self.room.get()));
         self.buttons.set_visible(!labels.is_empty());
         self.offered.replace(labels);
         let first = self.buttons.first_child().filter(|_| held);

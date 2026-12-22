@@ -26,6 +26,7 @@ use crate::tray::Tray;
 const WIDE: i32 = 1180;
 const HIGH: i32 = 720;
 const COLUMN: i32 = 424;
+const EDGES: i32 = 64;
 const FEW: usize = 2;
 
 pub struct Window {
@@ -140,6 +141,10 @@ impl Window {
             false => self.pane.root.measure(across, -1).0,
         };
         self.frame.fit(room - beside);
+        self.pane.fit(match self.looking.get() {
+            true => room - EDGES,
+            false => pane::ROOM,
+        });
         self.form.fit(room);
         let narrow = Some(room).filter(|_| !self.roomy.get());
         self.list.fit(narrow);
