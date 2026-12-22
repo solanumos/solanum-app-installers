@@ -6,7 +6,7 @@ use software_core::pages::Page;
 use solanum_common::look::gtk;
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::gtk::{gdk, glib};
-use solanum_common::look::{self, Hints, SIDE};
+use solanum_common::look::{self, Hints, Pane, SIDE};
 use solanum_common::words::t;
 
 use crate::choice::Choice;
@@ -34,6 +34,7 @@ pub struct Frame {
     top: gtk::Box,
     search: gtk::SearchEntry,
     pages: gtk::ListBox,
+    pane: Pane,
     words: Vec<gtk::Label>,
     title: gtk::Label,
     help: gtk::Label,
@@ -87,8 +88,10 @@ impl Frame {
         let side = gtk::Box::new(gtk::Orientation::Vertical, 0);
         side.add_css_class("sidebar");
         side.set_size_request(SIDE, -1);
+        let pane = Pane::new(&pages);
         side.append(&search);
-        side.append(&pages);
+        side.append(pane.widget());
+        pane.middle();
         let (title, help) = (caption("", "title"), caption("", "help"));
         title.set_wrap(true);
         help.set_wrap(true);
@@ -138,6 +141,7 @@ impl Frame {
             top,
             search,
             pages,
+            pane,
             words: entries.map(|(_, word)| word).to_vec(),
             title,
             help,
@@ -249,6 +253,7 @@ impl Frame {
         self.quiet.set(true);
         self.pages.select_row(row.as_ref());
         self.quiet.set(false);
+        self.pane.follow();
     }
 
     pub fn fit(&self, room: i32) {
