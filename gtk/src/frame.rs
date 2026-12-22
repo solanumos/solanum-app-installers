@@ -1,14 +1,15 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use software_core::keys::Hint;
 use software_core::pages::Page;
 use solanum_common::look::gtk;
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::gtk::{gdk, glib};
+use solanum_common::look::{self, Hints, SIDE};
 use solanum_common::words::t;
 
 use crate::row::{caption, say};
-use crate::sheet::caps;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Moved {
@@ -30,17 +31,15 @@ pub struct Frame {
     words: Vec<gtk::Label>,
     title: gtk::Label,
     help: gtk::Label,
-    hints: gtk::FlowBox,
+    hints: Hints,
     quiet: Cell<bool>,
     heard: RefCell<Option<Heard>>,
 }
 
 fn search() -> gtk::SearchEntry {
-    let search = gtk::SearchEntry::new();
-    search.set_placeholder_text(Some(&t("Type to search", &[])));
+    let search = look::search();
     search.set_width_chars(8);
-    search.set_max_width_chars(24);
-    search.update_property(&[gtk::accessible::Property::Label(&t("Search", &[]))]);
+    search.set_max_width_chars(8);
     search
 }
 
@@ -57,16 +56,14 @@ fn entry(page: Page) -> (gtk::ListBoxRow, gtk::Label) {
     (row, word)
 }
 
-fn hints() -> gtk::FlowBox {
-    let hints = gtk::FlowBox::builder()
-        .selection_mode(gtk::SelectionMode::None)
-        .can_focus(false)
-        .max_children_per_line(32)
-        .column_spacing(16)
-        .row_spacing(4)
-        .build();
-    hints.add_css_class("hints");
-    hints
+fn head(row: &gtk::ListBoxRow, before: Option<&gtk::ListBoxRow>) {
+    let page = |row: &gtk::ListBoxRow| Page::ALL.get(usize::try_from(row.index()).ok()?);
+    let group = page(row).map(|page| page.group());
+    let first = before.and_then(page).map(|page| page.group()) != group;
+    let head = group
+        .filter(|_| first)
+        .map(|text| caption(&text, "heading"));
+    row.set_header(head.as_ref());
 }
 
 impl Frame {
@@ -80,8 +77,10 @@ impl Frame {
         pages.update_property(&[gtk::accessible::Property::Label(&t("Pages", &[]))]);
         let entries = Page::ALL.map(entry);
         entries.iter().for_each(|(row, _)| pages.append(row));
+        pages.set_header_func(head);
         let side = gtk::Box::new(gtk::Orientation::Vertical, 0);
         side.add_css_class("sidebar");
+        side.set_size_request(SIDE, -1);
         side.append(&search);
         side.append(&pages);
         let (title, help) = (caption("", "title"), caption("", "help"));
@@ -89,7 +88,7 @@ impl Frame {
         let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
         body.set_vexpand(true);
         let foot = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        let hints = hints();
+        let hints = Hints::new();
         let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
         content.add_css_class("content");
         content.set_hexpand(true);
@@ -97,7 +96,7 @@ impl Frame {
         content.append(&help);
         content.append(&body);
         content.append(&foot);
-        content.append(&hints);
+        content.append(hints.widget());
         root.append(&side);
         root.append(&content);
         let frame = Rc::new(Frame {
@@ -232,12 +231,13 @@ impl Frame {
         }
     }
 
-    pub fn hint(&self, pairs: &[(&str, String)]) {
-        self.hints.remove_all();
-        for (keys, word) in pairs {
-            let pair = caps(keys);
-            pair.append(&caption(word, "hint"));
-            self.hints.append(&pair);
+    pub fn hint(&self, own: &[Hint], always: &[Hint]) {
+        fn pairs(hints: &[Hint]) -> Vec<(&str, &str)> {
+            hints
+                .iter()
+                .map(|(keys, word)| (*keys, word.as_str()))
+                .collect()
         }
+        self.hints.tell(&pairs(own), &pairs(always));
     }
 }

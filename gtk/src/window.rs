@@ -366,20 +366,17 @@ impl Window {
         if self.list.held() && self.pane.root.is_visible() && self.pane.shot.any() {
             pairs.push(("Left Right", t("screenshots", &[])));
         }
-        pairs.push(("Tab", t("next", &[])));
-        if self.list.held() {
-            pairs.push(("", t("type to search", &[])));
-        }
         let leaves = match self.form.root.is_visible() {
             true => "go back",
             false if searching => "clear",
             false => "close",
         };
-        pairs.push(("Esc", t(leaves, &[])));
+        let mut always = vec![("Tab", t("next", &[]))];
         if !self.typing() {
-            pairs.push(("?", t("keys", &[])));
+            always.push(("?", t("keys", &[])));
         }
-        self.frame.hint(&pairs);
+        always.push(("Esc", t(leaves, &[])));
+        self.frame.hint(&pairs, &always);
     }
 
     pub fn pressed(self: &Rc<Self>, pressed: Pressed) {

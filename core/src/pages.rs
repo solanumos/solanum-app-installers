@@ -16,15 +16,23 @@ pub enum Page {
 impl Page {
     pub const ALL: [Page; 9] = [
         Page::Apps,
-        Page::Installed,
         Page::Debian,
         Page::Flathub,
         Page::Packages,
         Page::Tools,
         Page::Extras,
+        Page::Installed,
         Page::Web,
         Page::Running,
     ];
+
+    pub fn group(self) -> String {
+        let group = match self {
+            Page::Installed | Page::Web | Page::Running => "Yours",
+            _ => "Find",
+        };
+        t(group, &[])
+    }
 
     pub fn id(self) -> &'static str {
         match self {
