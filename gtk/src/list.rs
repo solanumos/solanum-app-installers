@@ -235,7 +235,11 @@ impl List {
     }
 
     fn first(&self) -> Option<usize> {
-        near(&self.entries.borrow(), 0, true)
+        let entries = self.entries.borrow();
+        let first = entries
+            .iter()
+            .position(|entry| entry.chosen() && !entry.switch());
+        first.or_else(|| near(&entries, 0, true))
     }
 
     fn step(&self, by: isize) {

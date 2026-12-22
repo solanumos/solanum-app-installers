@@ -361,6 +361,7 @@ impl Window {
             }
             _ if self.frame.typing() => vec![("Down", t("results", &[]))],
             _ if self.list.held() => keys::hints(entry.as_ref(), marked),
+            _ if self.list.current().is_none() => Vec::new(),
             _ => vec![("Enter", t("press", &[]))],
         };
         if self.list.held() && self.pane.root.is_visible() && self.pane.shot.any() {
