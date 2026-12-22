@@ -235,8 +235,13 @@ impl List {
     }
 
     fn picture(&self, entries: &[Entry]) {
-        let whole = self.desk.borrow().page != Page::Packages;
-        self.pictured.set(whole && self.icons.enough(entries));
+        let desk = self.desk.borrow();
+        let bare = match desk.page {
+            Page::Packages => true,
+            Page::Tools | Page::Extras => !desk.searching(),
+            _ => false,
+        };
+        self.pictured.set(!bare && self.icons.enough(entries));
     }
 
     pub fn repicture(&self) {

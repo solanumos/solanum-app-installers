@@ -11,6 +11,7 @@ use crate::row::caption;
 
 const MOST: usize = 200;
 const LEAST: usize = 4;
+const SAMPLE: usize = 200;
 const LARGE: &str = "/128x128/";
 const SMALL: &str = "/64x64/";
 const SMALL_FITS: i32 = 32;
@@ -102,10 +103,11 @@ impl Icons {
 
     pub fn enough(&self, entries: &[Entry]) -> bool {
         let (mut apps, mut pictured) = (0, 0);
-        for entry in entries {
-            let Entry::Item(item) = entry else {
-                continue;
-            };
+        let items = entries.iter().filter_map(|entry| match entry {
+            Entry::Item(item) => Some(item),
+            _ => None,
+        });
+        for item in items.take(SAMPLE) {
             let real = !item.icon.is_empty() || self.themed(item).is_some();
             pictured += usize::from(real);
             apps += usize::from(real || item.app());
