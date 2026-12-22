@@ -148,10 +148,15 @@ impl Item {
             true => t("Part of SolanumOS, so it stays", &[]),
             false => String::new(),
         };
+        let newer = match self.newer.as_str() {
+            "" => String::new(),
+            newer => t("%s is ready", &[&newer]),
+        };
         let parts = [
             self.from.clone(),
             details.version.clone(),
             self.state(),
+            newer,
             details.license.clone(),
             needed,
         ];
