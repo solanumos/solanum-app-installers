@@ -8,66 +8,87 @@ use solanum_common::words::t;
 
 use crate::row::{caption, say};
 
-const HIGH: i32 = 190;
+const HIGHEST: i32 = 320;
 
 type Wanted = Rc<dyn Fn(String)>;
 
 pub struct Shot {
     pub root: gtk::Box,
+    offer: gtk::Box,
+    show: gtk::Button,
+    from: gtk::Label,
     button: gtk::Button,
     picture: gtk::Picture,
     words: gtk::Label,
-    count: gtk::Label,
+    wide: i32,
     urls: RefCell<Vec<String>>,
     at: Cell<usize>,
-    shown: Cell<bool>,
+    asked: Cell<bool>,
     wanted: RefCell<Option<Wanted>>,
 }
 
+fn after<'a>(why: &'a str, url: &str) -> &'a str {
+    why.rsplit_once(url).map_or(why, |(_, why)| why).trim()
+}
+
 impl Shot {
-    pub fn new() -> Rc<Shot> {
+    pub fn new(wide: i32) -> Rc<Shot> {
+        let show = gtk::Button::with_label(&t("Show screenshots", &[]));
+        show.add_css_class("name");
+        let from = caption("", "help");
+        from.set_wrap(true);
+        let offer = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        offer.append(&show);
+        offer.append(&from);
         let picture = gtk::Picture::builder()
             .content_fit(gtk::ContentFit::Contain)
             .can_shrink(true)
-            .height_request(HIGH)
             .build();
+        let button = gtk::Button::builder().child(&picture).build();
+        button.add_css_class("shot");
         let words = caption("", "help");
         words.set_wrap(true);
-        words.set_justify(gtk::Justification::Center);
-        words.set_xalign(0.5);
-        words.set_valign(gtk::Align::Center);
-        let over = gtk::Overlay::new();
-        over.set_child(Some(&picture));
-        over.add_overlay(&words);
-        let button = gtk::Button::builder().child(&over).build();
-        button.add_css_class("shot");
-        let count = caption("", "help");
-        let root = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        words.set_max_width_chars(1);
+        words.set_hexpand(true);
+        let root = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        root.append(&offer);
         root.append(&button);
-        root.append(&count);
+        root.append(&words);
         root.set_visible(false);
         let shot = Rc::new(Shot {
             root,
+            offer,
+            show,
+            from,
             button,
             picture,
             words,
-            count,
+            wide,
             urls: RefCell::default(),
             at: Cell::new(0),
-            shown: Cell::new(false),
+            asked: Cell::new(false),
             wanted: RefCell::default(),
         });
-        let own = Rc::downgrade(&shot);
-        shot.button.connect_clicked(move |_| {
-            if let Some(shot) = own.upgrade() {
-                shot.turn(1);
-            }
-        });
+        for button in [&shot.show, &shot.button] {
+            let own = Rc::downgrade(&shot);
+            button.connect_clicked(move |_| {
+                if let Some(shot) = own.upgrade() {
+                    shot.turn(1);
+                }
+            });
+        }
         shot
     }
 
     pub fn on_want(&self, wanted: impl Fn(String) + 'static) {
         self.wanted.replace(Some(Rc::new(wanted)));
+    }
+
+    fn offers(&self) {
+        self.asked.set(false);
+        self.offer.set_visible(true);
+        self.button.set_visible(false);
+        self.from.set_text(&t("from the internet", &[]));
     }
 
     pub fn offer(&self, urls: &[String]) {
@@ -76,11 +97,9 @@ impl Shot {
         }
         self.urls.replace(urls.to_vec());
         self.at.set(0);
-        self.shown.set(false);
         self.picture.set_paintable(gdk::Paintable::NONE);
-        let ask = "Right, or a click here, shows the screenshots. They come from the internet";
-        self.tell(&t(ask, &[]));
-        self.count.set_visible(false);
+        self.offers();
+        say(&self.words, "");
         self.root.set_visible(!urls.is_empty());
     }
 
@@ -88,10 +107,12 @@ impl Shot {
         !self.urls.borrow().is_empty()
     }
 
-    fn tell(&self, text: &str) {
-        say(&self.words, text);
-        self.button
-            .update_property(&[gtk::accessible::Property::Label(text)]);
+    fn place(&self) -> String {
+        let (at, count) = (self.at.get() + 1, self.urls.borrow().len());
+        match count {
+            1 => t("Screenshot", &[]),
+            _ => t("Screenshot %d of %d", &[&at, &count]),
+        }
     }
 
     pub fn turn(&self, step: i32) {
@@ -99,16 +120,16 @@ impl Shot {
         if count == 0 {
             return;
         }
-        if self.shown.replace(true) {
+        if self.asked.replace(true) {
             let step = step.rem_euclid(count as i32) as usize;
             self.at.set((self.at.get() + step) % count);
         }
-        let at = self.at.get();
-        let url = self.urls.borrow()[at].clone();
-        self.picture.set_paintable(gdk::Paintable::NONE);
-        self.tell(&t("Loading the screenshot", &[]));
-        let text = t("Screenshot %d of %d", &[&(at + 1), &count]);
-        say(&self.count, if count > 1 { &text } else { "" });
+        let loading = t("Loading the screenshot", &[]);
+        match self.button.get_visible() {
+            true => say(&self.words, &loading),
+            false => self.from.set_text(&loading),
+        }
+        let url = self.urls.borrow()[self.at.get()].clone();
         let wanted = self.wanted.borrow().clone();
         if let Some(wanted) = wanted {
             wanted(url);
@@ -117,13 +138,13 @@ impl Shot {
 
     fn wants(&self, url: &str) -> bool {
         let urls = self.urls.borrow();
-        self.shown.get() && urls.get(self.at.get()).is_some_and(|own| own == url)
+        self.asked.get() && urls.get(self.at.get()).is_some_and(|own| own == url)
     }
 
     pub fn came(self: &Rc<Self>, url: String, shot: Result<PathBuf, String>) {
         let path = match shot {
             Ok(path) => path,
-            Err(why) if self.wants(&url) => return self.missed(&why),
+            Err(why) if self.wants(&url) => return self.missed(after(&why, &url)),
             Err(_) => return,
         };
         let own = self.clone();
@@ -133,20 +154,44 @@ impl Shot {
                 return;
             }
             match read {
-                Ok(Ok(texture)) => {
-                    own.picture.set_paintable(Some(&texture));
-                    own.words.set_visible(false);
-                    let label = t("Screenshot %d", &[&(own.at.get() + 1)]);
-                    own.button
-                        .update_property(&[gtk::accessible::Property::Label(&label)]);
-                }
+                Ok(Ok(texture)) => own.draw(&texture),
                 Ok(Err(error)) => own.missed(&error.to_string()),
                 Err(_) => own.missed(&t("It can't be read", &[])),
             }
         });
     }
 
+    fn draw(&self, texture: &gdk::Texture) {
+        let high = self.wide * texture.height() / texture.width().max(1);
+        self.picture.set_height_request(high.min(HIGHEST));
+        self.picture.set_paintable(Some(texture));
+        self.button.set_visible(true);
+        if self.show.has_focus() {
+            self.button.grab_focus();
+        }
+        self.offer.set_visible(false);
+        let place = self.place();
+        let many = self.urls.borrow().len() > 1;
+        say(&self.words, if many { &place } else { "" });
+        self.button
+            .update_property(&[gtk::accessible::Property::Label(&place)]);
+        self.tell(&place);
+    }
+
     fn missed(&self, why: &str) {
-        self.tell(&t("The screenshot didn't load. %s", &[&why]));
+        let missed = match why {
+            "" => t("The screenshot didn't load", &[]),
+            why => t("The screenshot didn't load. %s", &[&why]),
+        };
+        if !self.button.get_visible() {
+            self.offers();
+        }
+        say(&self.words, &missed);
+        self.tell(&missed);
+    }
+
+    fn tell(&self, text: &str) {
+        self.root
+            .announce(text, gtk::AccessibleAnnouncementPriority::Medium);
     }
 }

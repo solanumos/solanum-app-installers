@@ -82,21 +82,20 @@ box.pane {
 
 button.shot {
   margin: 0;
-  padding: 4px;
+  padding: 0;
   border: none;
   background-color: transparent;
   color: inherit;
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: none;
   transform: none;
 }
 
-button.shot:hover {
-  box-shadow: inset 0 0 0 1px var(--fg-2);
+button.shot {
+  border: 1px solid var(--line);
 }
 
-button.shot:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--fg);
+button.shot:hover {
+  border-color: var(--fg-2);
 }
 
 box.queue {

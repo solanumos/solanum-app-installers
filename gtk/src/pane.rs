@@ -93,7 +93,7 @@ impl Pane {
         let (about, holds) = (wrapped("about"), wrapped("help"));
         let command = wrapped("code");
         command.set_selectable(true);
-        let shot = Shot::new();
+        let shot = Shot::new(ROOM - 2);
         let address = caption("", "address");
         let home = home(&address);
         let column = gtk::Box::new(gtk::Orientation::Vertical, 16);
