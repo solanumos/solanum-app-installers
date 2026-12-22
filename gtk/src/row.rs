@@ -96,6 +96,13 @@ pub fn say(label: &gtk::Label, text: &str) {
     label.set_visible(!text.is_empty());
 }
 
+pub fn lead(button: &impl IsA<gtk::Widget>, leads: bool) {
+    match leads {
+        true => button.add_css_class("main"),
+        false => button.remove_css_class("main"),
+    }
+}
+
 pub fn going(status: Status) -> bool {
     matches!(status, Status::Running | Status::NotRun)
 }

@@ -12,7 +12,7 @@ use solanum_common::look::gtk::{self, gio, glib};
 use solanum_common::words::t;
 
 use crate::icons::{Icons, Picture};
-use crate::row::{caption, exact, say, stack};
+use crate::row::{caption, exact, lead, say, stack};
 use crate::shot::Shot;
 
 pub const WIDE: i32 = 344;
@@ -35,6 +35,7 @@ pub struct Pane {
     maker: gtk::Label,
     buttons: gtk::Box,
     offered: RefCell<Vec<String>>,
+    removes: Cell<bool>,
     command: gtk::Label,
     about: gtk::Label,
     holds: gtk::Label,
@@ -185,6 +186,7 @@ impl Pane {
             maker,
             buttons,
             offered: RefCell::default(),
+            removes: Cell::new(false),
             command,
             about,
             holds,
@@ -278,6 +280,12 @@ impl Pane {
         self.shot.offer(&details.shots);
     }
 
+    pub fn lead(&self, leads: bool) {
+        if let Some(first) = self.buttons.first_child() {
+            lead(&first, leads && !self.removes.get());
+        }
+    }
+
     pub fn offer(&self, actions: &[Action], pressed: impl Fn(usize) + Clone + 'static) -> bool {
         let labels: Vec<String> = actions.iter().map(|action| action.label.clone()).collect();
         if *self.offered.borrow() == labels {
@@ -290,9 +298,6 @@ impl Pane {
         }
         for (at, action) in actions.iter().enumerate() {
             let button = gtk::Button::with_label(&action.label);
-            if at == 0 && !action.does.removes() {
-                button.add_css_class("main");
-            }
             let pressed = pressed.clone();
             button.connect_clicked(move |_| pressed(at));
             self.buttons.append(&button);
@@ -300,6 +305,8 @@ impl Pane {
         stack(&self.buttons, 8, Some(self.room.get()));
         self.buttons.set_visible(!labels.is_empty());
         self.offered.replace(labels);
+        let removes = actions.first().is_some_and(|first| first.does.removes());
+        self.removes.set(removes);
         let first = self.buttons.first_child().filter(|_| held);
         held && !first.is_some_and(|button| button.grab_focus())
     }

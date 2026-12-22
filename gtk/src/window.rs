@@ -500,6 +500,10 @@ impl Window {
         let marked = self.desk.borrow().marks.all().len();
         let searching = self.desk.borrow().searching();
         let focus = self.focused();
+        let item = matches!(entry, Some(Entry::Item(_)));
+        let several = marked > 0 && item && !self.looking.get();
+        self.tray.lead(several);
+        self.pane.lead(!several);
         let mut pairs: Vec<keys::Hint> = match () {
             _ if self.form.root.is_visible() => vec![("Enter", t("add it", &[]))],
             _ if self.frame.listing() => {

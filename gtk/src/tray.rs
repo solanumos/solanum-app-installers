@@ -5,7 +5,7 @@ use solanum_common::look::gtk;
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::words::t;
 
-use crate::row::{caption, stack};
+use crate::row::{caption, lead, stack};
 
 const LINES: i32 = 3;
 const EDGES: i32 = 64;
@@ -52,6 +52,10 @@ impl Tray {
         self.words.set_wrap(narrow);
         self.words.set_lines(if narrow { LINES } else { 1 });
         stack(&self.buttons, 8, room.map(|room| room - EDGES));
+    }
+
+    pub fn lead(&self, leads: bool) {
+        lead(&self.run, leads);
     }
 
     pub fn show(&self, marked: &[Named]) {
