@@ -6,7 +6,7 @@ use solanum_common::look::gtk::prelude::*;
 use solanum_common::status::Status;
 use solanum_common::words::t;
 
-use crate::row::{Found, caption, going, say};
+use crate::row::{Found, caption, exact, going, say};
 
 const SHOWN: usize = 8;
 const PROMPT: &str = "$";
@@ -59,7 +59,7 @@ impl Running {
         let command = caption("", "code");
         command.set_selectable(true);
         command.set_wrap(true);
-        command.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+        exact(&command);
         command.set_hexpand(true);
         let again = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         again.append(&prompt);

@@ -12,7 +12,7 @@ use solanum_common::look::gtk::{self, gio, glib};
 use solanum_common::words::t;
 
 use crate::icons::{Icons, Picture};
-use crate::row::{caption, say, stack};
+use crate::row::{caption, exact, say, stack};
 use crate::shot::Shot;
 
 pub const WIDE: i32 = 344;
@@ -80,7 +80,7 @@ impl Home {
     fn new() -> Home {
         let words = caption("", "address");
         words.set_wrap(true);
-        words.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+        exact(&words);
         let inner = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         inner.append(&words);
         let button: gtk::Button = glib::Object::builder()
@@ -141,6 +141,7 @@ impl Pane {
         buttons.set_halign(gtk::Align::Start);
         let (about, holds) = (wrapped("about"), wrapped("help"));
         let command = wrapped("code");
+        exact(&command);
         command.set_selectable(true);
         let shot = Shot::new(ROOM - 2);
         let home = Home::new();

@@ -3,7 +3,7 @@ use software_core::history::Did;
 use software_core::items::Entry;
 use solanum_common::look::Mark;
 use solanum_common::look::gtk;
-use solanum_common::look::gtk::pango::{EllipsizeMode, WrapMode};
+use solanum_common::look::gtk::pango::{AttrInt, AttrList, EllipsizeMode, WrapMode};
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::status::Status;
 use solanum_common::words::t;
@@ -56,6 +56,13 @@ pub fn caption(text: &str, class: &str) -> gtk::Label {
     label.add_css_class(class);
     label.set_xalign(0.0);
     label
+}
+
+pub fn exact(label: &gtk::Label) {
+    let whole = AttrList::new();
+    whole.insert(AttrInt::new_insert_hyphens(false));
+    label.set_attributes(Some(&whole));
+    label.set_wrap_mode(WrapMode::WordChar);
 }
 
 fn one_line(class: &str) -> gtk::Label {
@@ -130,6 +137,7 @@ impl Row {
         going.widget().set_valign(gtk::Align::Center);
         let picture = Picture::or_letter(SIZE);
         let (name, from) = (one_line("label"), caption("", "word"));
+        exact(&name);
         from.add_css_class("whose");
         let title = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         title.append(&name);
