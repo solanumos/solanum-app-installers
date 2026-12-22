@@ -104,11 +104,9 @@ impl Press {
         let flathub = "Add Flathub? Its apps come from their makers rather than from Debian";
         let switch = |on: bool| if on { "Turn it on" } else { "Turn it off" };
         match self {
-            Press::AddFlathub => {
-                action("Add Flathub", Does::Set(Setting::Flathub)).asks(t(flathub, &[]))
-            }
-            Press::FetchFlathub => action("Fetch the list", Does::Set(Setting::Flathub)),
-            Press::AddSite => action("Add a web app", Does::AddSite),
+            Press::AddFlathub => action("Add", Does::Set(Setting::Flathub)).asks(t(flathub, &[])),
+            Press::FetchFlathub => action("Fetch", Does::Set(Setting::Flathub)),
+            Press::AddSite => action("Add", Does::AddSite),
             Press::OnlyInstalled(on) => action(switch(on), Does::OnlyInstalled(on)),
             Press::LargestFirst(on) => action(switch(on), Does::LargestFirst(on)),
             Press::Engine(to) => engine(to),

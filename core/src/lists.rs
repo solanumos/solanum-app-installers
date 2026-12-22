@@ -120,7 +120,7 @@ impl Store {
             entries.push(button(
                 Press::AddFlathub,
                 "Add Flathub",
-                "Adds Flathub and fetches its list of apps. Its apps come from their makers rather than from Debian",
+                "Adds it, and fetches its list of apps",
                 "",
             ));
         } else if self.flathub.is_empty() {

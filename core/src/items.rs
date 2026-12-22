@@ -112,6 +112,18 @@ impl Press {
         };
         Some(words.map(|text| t(text, &[])))
     }
+
+    pub fn more(self) -> Option<String> {
+        let more = match self {
+            Press::AddFlathub => "Its apps come from their makers rather than from Debian",
+            Press::FetchFlathub => "It needs the internet, and takes a moment",
+            Press::AddSite => {
+                "It opens in Helium, Chromium, Brave, Chrome or Edge, with the logins you have there"
+            }
+            _ => return None,
+        };
+        Some(t(more, &[]))
+    }
 }
 
 impl Item {

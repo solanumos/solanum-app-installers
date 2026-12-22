@@ -218,13 +218,18 @@ impl Pane {
         }
         let face = entry.map(|entry| entry.face(marked)).unwrap_or_default();
         self.name.set_text(&face.name);
-        say(&self.detail, &face.detail);
+        let (detail, home) = match entry {
+            Some(Entry::Button(button)) => (button.press.more().unwrap_or(face.detail), ""),
+            Some(Entry::Site(site)) => (String::new(), site.address.as_str()),
+            _ => (face.detail, ""),
+        };
+        say(&self.detail, &detail);
         let facts = item.map(|item| facts(item, &Details::default()));
         say(&self.facts, &facts.unwrap_or(face.badge));
         for label in [&self.maker, &self.about, &self.holds, &self.command] {
             say(label, "");
         }
-        self.home.show("");
+        self.home.show(home);
         if let Some(Entry::Database(database)) = entry {
             let address = database.address.as_deref();
             say(&self.command, address.unwrap_or_default());

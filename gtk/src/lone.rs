@@ -44,9 +44,7 @@ impl Lone {
             return false;
         };
         self.words.set_text(&words.join("\n"));
-        if let Some(action) = entry.actions().first() {
-            self.button.set_label(&action.label);
-        }
+        self.button.set_label(&entry.face(None).name);
         self.button
             .update_property(&[gtk::accessible::Property::Description(&words.join(" "))]);
         true
