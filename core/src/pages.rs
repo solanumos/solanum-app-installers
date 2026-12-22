@@ -75,11 +75,9 @@ impl Page {
             Page::Installed => "Every app you have, with the space it takes",
             Page::Debian => "Every desktop app in Debian, by kind",
             Page::Flathub => {
-                "Apps from their makers, each packed with what it needs and kept apart from the system"
+                "Apps from their makers, each with all it needs, kept apart from the system"
             }
-            Page::Packages => {
-                "Everything Debian has, including tools and libraries without a window"
-            }
+            Page::Packages => "Everything Debian has, tools and libraries too",
             Page::Tools => "Containers, languages, editors and databases, each set up whole",
             Page::Extras => {
                 "Larger parts of the system: gaming, printing, virtual machines and more"
