@@ -9,6 +9,7 @@ use solanum_common::look::gtk::{gdk, glib};
 use solanum_common::look::{self, Hints, SIDE};
 use solanum_common::words::t;
 
+use crate::choice::Choice;
 use crate::row::{caption, say};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,6 +28,7 @@ pub struct Frame {
     pub across: gtk::Box,
     pub body: gtk::Box,
     pub foot: gtk::Box,
+    pub choice: Rc<Choice>,
     search: gtk::SearchEntry,
     pages: gtk::ListBox,
     words: Vec<gtk::Label>,
@@ -89,11 +91,18 @@ impl Frame {
         help.set_wrap(true);
         let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
         body.set_vexpand(true);
+        let names = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        names.add_css_class("content");
+        names.set_hexpand(true);
+        names.append(&title);
+        names.append(&help);
+        let choice = Choice::new();
+        let head = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        head.append(&names);
+        head.append(&choice.root);
         let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        column.add_css_class("content");
         column.set_hexpand(true);
-        column.append(&title);
-        column.append(&help);
+        column.append(&head);
         column.append(&body);
         let across = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         across.append(&column);
@@ -112,6 +121,7 @@ impl Frame {
             across,
             body,
             foot,
+            choice,
             search,
             pages,
             words: entries.map(|(_, word)| word).to_vec(),

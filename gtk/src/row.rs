@@ -33,9 +33,7 @@ pub struct Row {
     detail: gtk::Label,
     pub again: gtk::Button,
     room: gtk::Label,
-    end: gtk::Box,
     badge: gtk::Label,
-    switch: gtk::Switch,
 }
 
 pub fn caption(text: &str, class: &str) -> gtk::Label {
@@ -89,14 +87,6 @@ impl Row {
             .valign(gtk::Align::Center)
             .build();
         again.add_css_class("name");
-        let switch = gtk::Switch::builder()
-            .focusable(false)
-            .can_target(false)
-            .valign(gtk::Align::Center)
-            .build();
-        let end = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        end.append(&badge);
-        end.append(&switch);
         let boxed = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         boxed.add_css_class("check");
         boxed.append(&check);
@@ -106,7 +96,7 @@ impl Row {
         line.append(&text);
         line.append(&again);
         line.append(&room);
-        line.append(&end);
+        line.append(&badge);
         root.append(&heading);
         root.append(&note);
         root.append(&line);
@@ -123,9 +113,7 @@ impl Row {
             detail,
             again,
             room,
-            end,
             badge,
-            switch,
         }
     }
 
@@ -158,19 +146,7 @@ impl Row {
         };
         let dated = (owned || did.is_some()) && !face.room.is_empty();
         say(&self.room, if dated { &face.room } else { "" });
-        let on = match entry {
-            Entry::Button(button) => button.on,
-            _ => None,
-        };
-        let badge = match on {
-            Some(_) => face.badge.trim_start_matches(['■', '□', ' ']),
-            None => face.badge.as_str(),
-        };
-        let badge = if dated { "" } else { badge };
-        say(&self.badge, badge);
-        self.end.set_visible(on.is_some() || !badge.is_empty());
-        self.switch.set_visible(on.is_some());
-        self.switch.set_active(on == Some(true));
+        say(&self.badge, if dated { "" } else { &face.badge });
         self.again.set_visible(did.is_some_and(Did::failed));
         self.mark.widget().set_visible(face.status.is_some());
         if let Some(status) = face.status {

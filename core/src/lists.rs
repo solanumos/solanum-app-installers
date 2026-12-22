@@ -13,6 +13,7 @@ use crate::{databases, flatpak, web};
 pub struct View {
     pub only_installed: bool,
     pub largest_first: bool,
+    pub switches: bool,
 }
 
 fn grouped(items: impl IntoIterator<Item = Item>) -> Vec<Entry> {
@@ -34,7 +35,6 @@ fn pressed(press: Press, label: &str, detail: &str) -> Button {
         label: t(label, &[]),
         detail: t(detail, &[]),
         value: String::new(),
-        on: None,
     }
 }
 
@@ -49,7 +49,6 @@ fn switch(press: Press, on: bool, label: &str, detail: &str) -> Entry {
     let word = t(if on { "On" } else { "Off" }, &[]);
     Entry::Button(Button {
         value: format!("{} {word}", if on { "■" } else { "□" }),
-        on: Some(on),
         ..pressed(press, label, detail)
     })
 }
@@ -174,12 +173,15 @@ impl Store {
         if view.largest_first {
             items.sort_by_key(|item| u64::MAX - item.size);
         }
-        let mut entries = vec![switch(
-            Press::LargestFirst(!view.largest_first),
-            view.largest_first,
-            "Largest first",
-            "Sorts them by the space they take, or by name",
-        )];
+        let largest_first = view.switches.then(|| {
+            switch(
+                Press::LargestFirst(!view.largest_first),
+                view.largest_first,
+                "Largest first",
+                "Sorts them by the space they take, or by name",
+            )
+        });
+        let mut entries: Vec<Entry> = largest_first.into_iter().collect();
         if items.is_empty() {
             entries.push(Entry::note(&t("No app is installed", &[])));
         }
@@ -188,12 +190,15 @@ impl Store {
     }
 
     fn packages(&self, view: &View) -> Vec<Entry> {
-        let mut entries = vec![switch(
-            Press::OnlyInstalled(!view.only_installed),
-            view.only_installed,
-            "Only installed packages",
-            "Shows the packages you have, or every package there is",
-        )];
+        let only_installed = view.switches.then(|| {
+            switch(
+                Press::OnlyInstalled(!view.only_installed),
+                view.only_installed,
+                "Only installed packages",
+                "Shows the packages you have, or every package there is",
+            )
+        });
+        let mut entries: Vec<Entry> = only_installed.into_iter().collect();
         entries.extend(self.problem.as_deref().map(Entry::note));
         let all = self.packages.all.iter();
         let shown = all.filter(|found| found.installed || !view.only_installed);

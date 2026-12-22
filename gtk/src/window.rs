@@ -10,6 +10,7 @@ use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::gtk::{self, gdk, glib};
 use solanum_common::words::t;
 
+use crate::choice::Picked;
 use crate::form::Form;
 use crate::frame::{Frame, Moved};
 use crate::icons::Icons;
@@ -138,6 +139,15 @@ impl Window {
             }
         });
         let window = Rc::downgrade(self);
+        self.frame.choice.on_pick(move |picked| {
+            if let Some(window) = window.upgrade() {
+                match picked {
+                    Picked::At(at) => window.act(|desk, _| desk.choose(at)),
+                    Picked::Down => window.enter(),
+                }
+            }
+        });
+        let window = Rc::downgrade(self);
         self.form.on_end(move |wanted| {
             if let Some(window) = window.upgrade() {
                 window.add_site(wanted);
@@ -215,7 +225,7 @@ impl Window {
         self.window.add_controller(keys);
     }
 
-    fn zones(&self) -> [gtk::Widget; 7] {
+    fn zones(&self) -> [gtk::Widget; 8] {
         [
             self.list.root.clone().upcast(),
             self.lone.root.clone().upcast(),
@@ -224,6 +234,7 @@ impl Window {
             self.pane.root.clone().upcast(),
             self.tray.root.clone().upcast(),
             self.frame.side.clone().upcast(),
+            self.frame.choice.root.clone().upcast(),
         ]
     }
 
@@ -269,9 +280,16 @@ impl Window {
             .is_some_and(|focus| focus.is::<gtk::Editable>())
     }
 
+    fn popped(&self) -> bool {
+        let popover = gtk::Popover::static_type();
+        self.focused()
+            .is_some_and(|focus| focus.ancestor(popover).is_some())
+    }
+
     fn key(&self, key: gdk::Key, back: bool) -> bool {
         let typing = self.typing();
         match key {
+            _ if self.popped() => return false,
             gdk::Key::Tab => self.tab(back),
             gdk::Key::ISO_Left_Tab => self.tab(true),
             gdk::Key::question if !typing => sheet::open(&self.window),
@@ -360,6 +378,7 @@ impl Window {
         self.frame.select(page);
         let (title, help) = desk.head();
         self.frame.head(&title, &help);
+        self.frame.choice.show(desk.choice());
         drop(desk);
         self.arrange();
         let entries = self.desk.borrow_mut().load();
@@ -424,6 +443,11 @@ impl Window {
             }
             _ if self.frame.typing() => vec![("Down", t("results", &[]))],
             _ if self.list.held() => keys::hints(entry.as_ref(), marked),
+            _ if self.frame.choice.held() => vec![
+                ("Down", t("rows", &[])),
+                ("Left Right", t("change", &[])),
+                ("Enter", t("choose", &[])),
+            ],
             _ if self.within(&self.lone.root) => {
                 let word = self.lone.button.label().unwrap_or_default();
                 vec![("Enter", word.to_lowercase())]
@@ -456,6 +480,9 @@ impl Window {
         }
         match pressed {
             Pressed::Moved => self.looked(),
+            Pressed::Up => {
+                self.frame.choice.enter();
+            }
             Pressed::Enter => self.act(Desk::enter),
             Pressed::Mark => self.mark(),
             Pressed::Remove => self.act(Desk::remove),

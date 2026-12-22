@@ -41,7 +41,7 @@ struct Loop {
 
 fn desk(bell: Bell, told: Sender<Told>, lent: Receiver<()>) -> io::Result<Desk> {
     let lent = Mutex::new(lent);
-    Desk::open(move |message| {
+    let desk = Desk::open(move |message| {
         let asking = matches!(message, Told::Asking);
         if told.send(message).is_err() {
             return;
@@ -51,7 +51,8 @@ fn desk(bell: Bell, told: Sender<Told>, lent: Receiver<()>) -> io::Result<Desk> 
             let lent = lent.lock().unwrap_or_else(PoisonError::into_inner);
             let _ = lent.recv();
         }
-    })
+    });
+    desk.map(Desk::with_switches)
 }
 
 impl Loop {

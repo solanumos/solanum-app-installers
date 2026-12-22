@@ -19,6 +19,7 @@ const FAR: isize = 10;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pressed {
     Moved,
+    Up,
     Enter,
     Mark,
     Remove,
@@ -66,7 +67,7 @@ fn described(heading: &str, entry: &Entry, marked: Option<Act>) -> String {
     let state = match entry {
         Entry::Item(item) if marked.is_none() => item.state(),
         Entry::Did(_) => face.room,
-        _ => face.badge.trim_start_matches(['■', '□', ' ']).to_string(),
+        _ => face.badge,
     };
     let (told, again) = match entry {
         Entry::Did(did) => (did.outcome.told(), did.again().unwrap_or_default()),
@@ -261,11 +262,7 @@ impl List {
     }
 
     fn first(&self) -> Option<usize> {
-        let entries = self.entries.borrow();
-        let first = entries
-            .iter()
-            .position(|entry| entry.chosen() && !entry.switch());
-        first.or_else(|| near(&entries, 0, true))
+        near(&self.entries.borrow(), 0, true)
     }
 
     fn step(&self, by: isize) {
@@ -274,8 +271,10 @@ impl List {
             at => at as usize,
         };
         let to = step(&self.entries.borrow(), now, by);
-        if let Some(at) = to {
-            self.go(at, true);
+        match to {
+            Some(at) if at == now && by == -1 => self.hear(Pressed::Up),
+            Some(at) => self.go(at, true),
+            None => {}
         }
     }
 

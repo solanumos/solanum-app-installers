@@ -95,7 +95,7 @@ pub fn page(id: &str, options: Options) -> Done {
     }
     let view = View {
         only_installed: options.installed,
-        largest_first: false,
+        ..View::default()
     };
     let mut entries = store.page(page, &view);
     if page != Page::Tools {

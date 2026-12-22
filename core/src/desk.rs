@@ -1,4 +1,5 @@
 mod act;
+mod choice;
 mod told;
 
 use std::collections::HashMap;
@@ -19,6 +20,7 @@ use crate::pages::Page;
 use crate::queue::Marks;
 
 pub use act::{Question, Then};
+pub use choice::Choice;
 
 pub struct Desk {
     pub marks: Marks,
@@ -103,6 +105,11 @@ impl Desk {
             going: false,
             leaving: false,
         })
+    }
+
+    pub fn with_switches(mut self) -> Desk {
+        self.view.switches = true;
+        self
     }
 
     pub fn searching(&self) -> bool {
