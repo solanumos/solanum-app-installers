@@ -43,7 +43,7 @@ pub fn open(parent: &gtk::ApplicationWindow) {
         .property("title", t("Keys", &[]))
         .build();
     window.add_css_class("dialog");
-    let back = gtk::Button::with_label(&t("Go back", &[]));
+    let back = gtk::Button::with_label(&t("Close", &[]));
     back.set_halign(gtk::Align::End);
     let closes = window.downgrade();
     back.connect_clicked(move |_| {
