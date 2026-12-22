@@ -87,9 +87,9 @@ impl Preview {
             return None;
         }
         Some(match removes.is_empty() {
-            true => t("This also removes %s. Go ahead?", &[&listed(with)]),
+            true => t("Go ahead? This also removes %s", &[&listed(with)]),
             false => t(
-                "Removing %s also removes %s. Go ahead?",
+                "Go ahead? Removing %s also removes %s",
                 &[&listed(removes), &listed(with)],
             ),
         })

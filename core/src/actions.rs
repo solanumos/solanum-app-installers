@@ -132,7 +132,7 @@ fn database(database: &Listed) -> Vec<Action> {
         false => action("Start", care(Care::Start)),
     }];
     if database.kept {
-        let question = t("This deletes %s's data too. Go ahead?", &[&database.title]);
+        let question = t("Go ahead? This deletes %s's data too", &[&database.title]);
         let remove = action("Remove it and its data", care(Care::Remove));
         actions.push(remove.asks(question));
     }
