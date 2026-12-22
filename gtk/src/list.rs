@@ -39,6 +39,7 @@ pub struct List {
     rows: RefCell<HashMap<gtk::ListItem, Rc<Row>>>,
     desk: Rc<RefCell<Desk>>,
     mixed: Cell<bool>,
+    checked: Cell<bool>,
     pictured: Cell<bool>,
     room: Cell<Option<i32>>,
     icons: Icons,
@@ -107,6 +108,7 @@ impl List {
             rows: RefCell::default(),
             desk,
             mixed: Cell::new(false),
+            checked: Cell::new(false),
             pictured: Cell::new(false),
             room: Cell::new(None),
             icons,
@@ -189,10 +191,13 @@ impl List {
         let marked = self.desk.borrow().marked(entry);
         let face = entry.face(marked);
         row.check.set_active(marked.is_some());
-        row.head(heading);
+        row.head(heading, at == 0);
+        let before = at.checked_sub(1).and_then(|before| entries.get(before));
         let pick = matches!(entry, Entry::Item(found) if found.key.kind == Kind::App);
         let owned = self.mixed.get();
         let shows = Shows {
+            ruled: heading.is_empty() && before.is_some_and(Entry::chosen),
+            checked: self.checked.get(),
             mixed: pick || owned,
             owned,
             pictured: self.pictured.get(),
@@ -334,6 +339,8 @@ impl List {
             old.len() == entries.len() && pairs.all(|(old, new)| old.same(new))
         };
         self.mixed.set(mixed);
+        let item = |entry: &Entry| matches!(entry, Entry::Item(_));
+        self.checked.set(entries.iter().any(item));
         self.picture(&entries);
         let count = entries.len();
         let at = entries

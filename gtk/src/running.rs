@@ -1,13 +1,12 @@
 use std::cell::Cell;
 
 use software_core::job::Job;
-use solanum_common::look::Mark;
 use solanum_common::look::gtk;
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::status::Status;
 use solanum_common::words::t;
 
-use crate::row::{caption, say};
+use crate::row::{Found, caption, going, say};
 
 const SHOWN: usize = 8;
 const PROMPT: &str = "$";
@@ -15,7 +14,7 @@ const PROMPT: &str = "$";
 pub struct Running {
     pub root: gtk::Box,
     pub stop: gtk::Button,
-    mark: Mark,
+    found: Found,
     title: gtk::Label,
     percent: gtk::Label,
     bar: gtk::ProgressBar,
@@ -35,8 +34,8 @@ fn line(text: &str) -> gtk::Label {
 
 impl Running {
     pub fn new() -> Running {
-        let mark = Mark::new(Status::Running);
-        mark.widget().set_valign(gtk::Align::Center);
+        let found = Found::new();
+        found.root.set_valign(gtk::Align::Center);
         let title = caption("", "label");
         title.set_wrap(true);
         title.set_wrap_mode(gtk::pango::WrapMode::WordChar);
@@ -47,7 +46,7 @@ impl Running {
         stop.set_valign(gtk::Align::Center);
         let head = gtk::Box::new(gtk::Orientation::Horizontal, 16);
         head.add_css_class("head");
-        head.append(mark.widget());
+        head.append(&found.root);
         head.append(&title);
         head.append(&percent);
         head.append(&stop);
@@ -78,7 +77,7 @@ impl Running {
         Running {
             root,
             stop,
-            mark,
+            found,
             title,
             percent,
             bar,
@@ -126,7 +125,11 @@ impl Running {
             false if job.pieces.is_empty() => (Status::Running, job.doing()),
             false => (Status::Running, job.title()),
         };
-        self.mark.set(status);
+        self.found.show(status);
+        match going(status) {
+            true => self.found.root.add_css_class("going"),
+            false => self.found.root.remove_css_class("going"),
+        }
         self.title.set_text(&title);
         let waits = job.stopping && !job.over();
         let stop = if waits { "Stopping" } else { "Stop" };
