@@ -149,7 +149,7 @@ impl Row {
             .halign(gtk::Align::Start)
             .valign(gtk::Align::Center)
             .build();
-        again.add_css_class("name");
+        again.add_css_class("flat");
         let parts = gtk::Box::new(gtk::Orientation::Horizontal, GAP);
         parts.append(&boxed);
         parts.append(&found.root);

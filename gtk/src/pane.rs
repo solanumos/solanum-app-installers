@@ -125,7 +125,7 @@ impl Pane {
         names.append(&name);
         names.append(&detail);
         let back = gtk::Button::with_label(&t("Go back", &[]));
-        back.add_css_class("name");
+        back.add_css_class("flat");
         back.set_valign(gtk::Align::Start);
         back.set_visible(false);
         let head = gtk::Box::new(gtk::Orientation::Horizontal, 16);

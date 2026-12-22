@@ -6,7 +6,7 @@ use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::gtk::{self, gdk, gio, glib};
 use solanum_common::words::t;
 
-use crate::row::{caption, say};
+use crate::row::{caption, say, stack};
 
 const HIGHEST: i32 = 320;
 
@@ -34,7 +34,7 @@ fn after<'a>(why: &'a str, url: &str) -> &'a str {
 impl Shot {
     pub fn new(wide: i32) -> Rc<Shot> {
         let show = gtk::Button::with_label(&t("Show screenshots", &[]));
-        show.add_css_class("name");
+        show.add_css_class("flat");
         let from = caption("", "help");
         from.set_wrap(true);
         let offer = gtk::Box::new(gtk::Orientation::Horizontal, 8);
@@ -90,6 +90,7 @@ impl Shot {
         self.offer.set_visible(true);
         self.button.set_visible(false);
         self.from.set_text(&t("from the internet", &[]));
+        stack(&self.offer, 8, Some(self.wide));
     }
 
     pub fn offer(&self, urls: &[String]) {
@@ -125,10 +126,9 @@ impl Shot {
             let step = step.rem_euclid(count as i32) as usize;
             self.at.set((self.at.get() + step) % count);
         }
-        let loading = t("Loading the screenshot", &[]);
         match self.button.get_visible() {
-            true => say(&self.words, &loading),
-            false => self.from.set_text(&loading),
+            true => say(&self.words, &t("Loading the screenshot", &[])),
+            false => self.from.set_text(&t("loading", &[])),
         }
         let url = self.urls.borrow()[self.at.get()].clone();
         let wanted = self.wanted.borrow().clone();

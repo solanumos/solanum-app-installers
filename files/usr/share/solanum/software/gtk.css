@@ -4,7 +4,30 @@ button:focus {
   box-shadow: none;
 }
 
-button.name:focus,
+button.flat {
+  min-height: 20px;
+  margin: 0;
+  padding: 4px 8px;
+  border: none;
+  background-color: transparent;
+  color: inherit;
+  box-shadow: inset 0 0 0 1px var(--soft);
+  transform: none;
+}
+
+button.flat:hover,
+button.flat:active {
+  background-color: var(--ink);
+  color: var(--paper);
+  box-shadow: none;
+}
+
+button.flat:disabled {
+  color: var(--soft);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+button.flat:focus:not(:hover),
 dropdown.choice > button:focus {
   box-shadow: inset 0 0 0 1px var(--soft);
 }

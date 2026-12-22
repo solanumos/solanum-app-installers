@@ -42,7 +42,7 @@ impl Running {
         title.set_hexpand(true);
         let percent = caption("", "detail");
         let stop = gtk::Button::with_label(&t("Stop", &[]));
-        stop.add_css_class("name");
+        stop.add_css_class("flat");
         stop.set_valign(gtk::Align::Center);
         let head = gtk::Box::new(gtk::Orientation::Horizontal, 16);
         head.add_css_class("head");
