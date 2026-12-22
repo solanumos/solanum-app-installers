@@ -37,6 +37,10 @@ dropdown.choice > button:checked {
   transform: none;
 }
 
+list.pages > label.heading.first {
+  padding-top: 4px;
+}
+
 list.pages > row:not(:selected) label.word {
   color: var(--fg);
 }

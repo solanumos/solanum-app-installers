@@ -70,6 +70,10 @@ fn head(row: &gtk::ListBoxRow, before: Option<&gtk::ListBoxRow>) {
     let head = group
         .filter(|_| first)
         .map(|text| caption(&text, "heading"));
+    let head = head.inspect(|head| match before {
+        Some(_) => {}
+        None => head.add_css_class("first"),
+    });
     row.set_header(head.as_ref());
 }
 
