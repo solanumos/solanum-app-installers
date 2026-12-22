@@ -103,9 +103,12 @@ impl Window {
         let desk = self.desk.borrow();
         let form = self.form.root.is_visible();
         let works = desk.on(Page::Running) && desk.job.is_some();
+        let shown = self.list.current().filter(Entry::chosen);
+        let told = shown.is_some_and(|entry| !matches!(entry, Entry::Did(_)));
         self.running.root.set_visible(works && !form);
         self.list.root.set_visible(!form);
-        self.pane.root.set_visible(self.roomy.get() && !form);
+        let beside = self.roomy.get() && told && !form;
+        self.pane.root.set_visible(beside);
     }
 
     fn listen(self: &Rc<Self>) {

@@ -52,10 +52,9 @@ impl Text {
     }
 
     fn did(&mut self, did: &Did) {
-        self.add(Look::Plain, &did.went());
-        if let Some(again) = did.again() {
-            self.add(Look::Soft, &t("Try again with: %s", &[&again]));
-        }
+        let went = did.went().into_iter();
+        went.for_each(|line| self.add(Look::Plain, line));
+        self.add(Look::Soft, &did.again().unwrap_or_default());
     }
 
     pub fn output(&mut self, lines: &[&str]) {

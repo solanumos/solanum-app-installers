@@ -40,7 +40,8 @@ impl Row {
             _ => String::new(),
         };
         let fails = face.status == Some(Status::Fail);
-        let owned = desk.on(Page::Installed) && marked.is_none() && !face.room.is_empty();
+        let owned = desk.on(Page::Installed) && marked.is_none() || matches!(entry, Entry::Did(_));
+        let owned = owned && !face.room.is_empty();
         Row {
             mark,
             name: face.name,
@@ -90,13 +91,15 @@ impl Row {
 }
 
 fn under(entry: &Entry, width: usize) -> Vec<String> {
-    let face = entry.face(None);
-    match face.status {
-        Some(Status::Fail) if !face.detail.is_empty() => {
-            wrap(&face.detail, width.saturating_sub(UNDER))
-        }
-        _ => Vec::new(),
-    }
+    let Entry::Did(did) = entry else {
+        return Vec::new();
+    };
+    let Some(again) = did.again() else {
+        return Vec::new();
+    };
+    let went = did.went().into_iter().chain([again.as_str()]);
+    went.flat_map(|line| wrap(line, width.saturating_sub(UNDER)))
+        .collect()
 }
 
 impl List {

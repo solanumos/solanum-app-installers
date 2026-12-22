@@ -2,7 +2,6 @@ use std::ffi::CStr;
 use std::fs;
 use std::io;
 use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use solanum_common::paths;
@@ -10,6 +9,7 @@ use solanum_common::status::Status;
 use solanum_common::words::t;
 
 use crate::change::Change;
+use crate::days::{clock, day, now};
 use crate::items::Entry;
 use crate::job::{Job, Named, Piece};
 
@@ -34,6 +34,8 @@ pub struct Did {
     pub why: String,
     #[serde(default)]
     pub notes: Vec<String>,
+    #[serde(skip)]
+    pub when: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -55,6 +57,17 @@ impl Outcome {
             Outcome::Waiting | Outcome::NotRun => Status::NotRun,
         }
     }
+
+    pub fn told(self) -> String {
+        let told = match self {
+            Outcome::Done => "Passed",
+            Outcome::Failed => "Failed",
+            Outcome::Running => "Running",
+            Outcome::Waiting => "Waiting",
+            Outcome::NotRun => "Not run",
+        };
+        t(told, &[])
+    }
 }
 
 impl Did {
@@ -65,6 +78,7 @@ impl Did {
             outcome: Outcome::Waiting,
             why: String::new(),
             notes: Vec::new(),
+            when: 0,
         }
     }
 
@@ -81,7 +95,13 @@ impl Did {
             },
             why: piece.why().unwrap_or_default().to_string(),
             notes: piece.notes.clone(),
+            when: 0,
         }
+    }
+
+    pub(crate) fn same(&self, other: &Did) -> bool {
+        let undated = self.when == 0 || other.when == 0;
+        self.change == other.change && (undated || self.when == other.when)
     }
 
     pub fn label(&self) -> String {
@@ -91,16 +111,26 @@ impl Did {
         }
     }
 
-    pub fn went(&self) -> String {
+    pub fn failed(&self) -> bool {
+        self.outcome == Outcome::Failed
+    }
+
+    pub fn clock(&self) -> String {
+        match self.when {
+            0 => String::new(),
+            when => clock(when),
+        }
+    }
+
+    pub fn went(&self) -> Vec<&str> {
         let why = std::iter::once(self.why.as_str());
         let lines = why.chain(self.notes.iter().map(String::as_str));
-        let lines: Vec<&str> = lines.filter(|line| !line.is_empty()).collect();
-        lines.join("\n")
+        lines.filter(|line| !line.is_empty()).collect()
     }
 
     pub fn again(&self) -> Option<String> {
-        let change = Change::parse(&self.change).filter(|_| self.outcome == Outcome::Failed);
-        change.map(|change| change.command())
+        let change = Change::parse(&self.change).filter(|_| self.failed());
+        change.map(|change| t("Try again with: %s", &[&change.command()]))
     }
 }
 
@@ -135,8 +165,18 @@ pub fn entries(job: Option<&Job>, waiting: &[Named], past: &[Past]) -> Vec<Entry
         part(&t("Now", &[]), now.collect());
     }
     part(&t("Next", &[]), waiting.iter().map(Did::waits).collect());
+    let mut last = String::new();
     for past in past {
-        part(&past.stamp(), past.did.clone());
+        let day = day(past.when);
+        if day != last && !past.did.is_empty() {
+            entries.push(Entry::heading(&day));
+            last = day;
+        }
+        let dated = past.did.iter().map(|did| Did {
+            when: past.when,
+            ..did.clone()
+        });
+        entries.extend(dated.map(Entry::Did));
     }
     if entries.is_empty() {
         let none = "Nothing has run yet. What you install and remove shows here, newest first";
@@ -156,12 +196,11 @@ pub fn add(job: &Job) -> io::Result<()> {
     if job.pieces.is_empty() {
         return Ok(());
     }
-    let now = SystemTime::now().duration_since(UNIX_EPOCH);
     let mut all = read();
     all.insert(
         0,
         Past {
-            when: now.map_or(0, |since| since.as_secs()),
+            when: now(),
             did: job
                 .pieces
                 .iter()

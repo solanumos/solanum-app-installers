@@ -65,9 +65,15 @@ fn described(heading: &str, entry: &Entry, marked: Option<Act>) -> String {
     let face = entry.face(marked);
     let state = match entry {
         Entry::Item(item) if marked.is_none() => item.state(),
+        Entry::Did(_) => face.room,
         _ => face.badge.trim_start_matches(['■', '□', ' ']).to_string(),
     };
-    let said = [heading.to_string(), face.detail, face.from, state];
+    let (told, again) = match entry {
+        Entry::Did(did) => (did.outcome.told(), did.again().unwrap_or_default()),
+        _ => Default::default(),
+    };
+    let heading = heading.to_string();
+    let said = [heading, told, face.detail, again, face.from, state];
     let said: Vec<String> = said.into_iter().filter(|part| !part.is_empty()).collect();
     said.join(". ")
 }
@@ -149,6 +155,13 @@ impl List {
         if let Some(around) = row.check.parent() {
             around.add_controller(click);
         }
+        let (list, own) = (Rc::downgrade(self), item.downgrade());
+        row.again.connect_clicked(move |_| {
+            if let (Some(list), Some(item)) = (list.upgrade(), own.upgrade()) {
+                list.go(item.position() as usize, true);
+                list.hear(Pressed::Enter);
+            }
+        });
         self.rows.borrow_mut().insert(item.clone(), row);
     }
 

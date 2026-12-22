@@ -49,12 +49,10 @@ fn database(database: &Listed) -> Face {
 }
 
 fn did(did: &Did) -> Face {
-    let again = did.again().map(|again| t("Try again with: %s", &[&again]));
-    let lines = [Some(did.why.clone()), again].into_iter().flatten();
-    let lines: Vec<String> = lines.filter(|line| !line.is_empty()).collect();
     Face {
         status: Some(did.outcome.status()),
-        ..plain(&did.label(), &lines.join("\n"), "")
+        room: did.clock(),
+        ..plain(&did.label(), &did.went().join(". "), "")
     }
 }
 

@@ -1,14 +1,17 @@
 use software_core::faces::Face;
+use software_core::history::Did;
 use software_core::items::Entry;
 use solanum_common::look::Mark;
 use solanum_common::look::gtk;
 use solanum_common::look::gtk::pango::EllipsizeMode;
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::status::Status;
+use solanum_common::words::t;
 
 use crate::icons::{Icons, Picture};
 
 const SIZE: i32 = 32;
+const LINES: i32 = 6;
 
 #[derive(Clone, Copy)]
 pub struct Shows {
@@ -28,6 +31,7 @@ pub struct Row {
     name: gtk::Label,
     from: gtk::Label,
     detail: gtk::Label,
+    pub again: gtk::Button,
     room: gtk::Label,
     end: gtk::Box,
     badge: gtk::Label,
@@ -79,6 +83,12 @@ impl Row {
         text.append(&title);
         text.append(&detail);
         let (room, badge) = (caption("", "detail"), caption("", "word"));
+        let again = gtk::Button::builder()
+            .label(t("Try again", &[]))
+            .focusable(false)
+            .valign(gtk::Align::Center)
+            .build();
+        again.add_css_class("name");
         let switch = gtk::Switch::builder()
             .focusable(false)
             .can_target(false)
@@ -94,6 +104,7 @@ impl Row {
         line.append(mark.widget());
         line.append(&picture.root);
         line.append(&text);
+        line.append(&again);
         line.append(&room);
         line.append(&end);
         root.append(&heading);
@@ -110,6 +121,7 @@ impl Row {
             name,
             from,
             detail,
+            again,
             room,
             end,
             badge,
@@ -140,8 +152,12 @@ impl Row {
         self.name.set_text(&face.name);
         say(&self.from, if mixed { &face.from } else { "" });
         say(&self.detail, &face.detail);
-        let owned = owned && !face.room.is_empty();
-        say(&self.room, if owned { &face.room } else { "" });
+        let did = match entry {
+            Entry::Did(did) => Some(did),
+            _ => None,
+        };
+        let dated = (owned || did.is_some()) && !face.room.is_empty();
+        say(&self.room, if dated { &face.room } else { "" });
         let on = match entry {
             Entry::Button(button) => button.on,
             _ => None,
@@ -150,24 +166,21 @@ impl Row {
             Some(_) => face.badge.trim_start_matches(['■', '□', ' ']),
             None => face.badge.as_str(),
         };
-        let badge = if owned { "" } else { badge };
+        let badge = if dated { "" } else { badge };
         say(&self.badge, badge);
         self.end.set_visible(on.is_some() || !badge.is_empty());
         self.switch.set_visible(on.is_some());
         self.switch.set_active(on == Some(true));
+        self.again.set_visible(did.is_some_and(Did::failed));
         self.mark.widget().set_visible(face.status.is_some());
         if let Some(status) = face.status {
             self.mark.set(status);
         }
-        let failed = face.status == Some(Status::Fail);
-        self.detail.set_wrap(failed);
-        self.detail.set_ellipsize(match failed {
-            true => EllipsizeMode::None,
-            false => EllipsizeMode::End,
-        });
-        match failed {
-            true => self.line.add_css_class("critical"),
-            false => self.line.remove_css_class("critical"),
+        self.detail.set_wrap(did.is_some());
+        self.detail.set_lines(if did.is_some() { LINES } else { 1 });
+        match did {
+            Some(_) => self.line.add_css_class("did"),
+            None => self.line.remove_css_class("did"),
         }
         self.picture.root.set_visible(item.is_some() && pictured);
         if let Some(parent) = self.check.parent() {

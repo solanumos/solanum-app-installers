@@ -188,9 +188,13 @@ impl Desk {
     }
 
     pub fn output(&self, did: &Did) -> Vec<&str> {
+        let undated = Did {
+            when: 0,
+            ..did.clone()
+        };
         let ours = |job: &&Job| {
             let mut pieces = job.pieces.iter();
-            pieces.any(|piece| Did::of(piece, job.over()) == *did)
+            pieces.any(|piece| Did::of(piece, job.over()) == undated)
         };
         let job = self.job.as_ref().filter(ours);
         job.map_or_else(Vec::new, |job| job.last(usize::MAX))

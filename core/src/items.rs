@@ -213,7 +213,7 @@ impl Entry {
             (Entry::Button(one), Entry::Button(other)) => one.label == other.label,
             (Entry::Site(one), Entry::Site(other)) => one.slug == other.slug,
             (Entry::Database(one), Entry::Database(other)) => one.name == other.name,
-            (Entry::Did(one), Entry::Did(other)) => one.change == other.change,
+            (Entry::Did(one), Entry::Did(other)) => one.same(other),
             _ => self == other,
         }
     }

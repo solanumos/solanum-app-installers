@@ -203,20 +203,9 @@ impl Pane {
             say(label, "");
         }
         self.home.show("");
-        match entry {
-            Some(Entry::Did(did)) => {
-                let went = did.went();
-                let more = if did.notes.is_empty() { "" } else { &went };
-                say(&self.detail, more);
-                say(&self.command, &did.again().unwrap_or_default());
-            }
-            Some(Entry::Database(database)) => {
-                say(
-                    &self.command,
-                    database.address.as_deref().unwrap_or_default(),
-                );
-            }
-            _ => {}
+        if let Some(Entry::Database(database)) = entry {
+            let address = database.address.as_deref();
+            say(&self.command, address.unwrap_or_default());
         }
         if item.is_none() {
             self.shot.offer(&[]);

@@ -38,6 +38,10 @@ listview.rows box.line {
   box-shadow: inset 0 -1px 0 0 var(--line);
 }
 
+listview.rows box.line.did {
+  min-height: 29px;
+}
+
 listview.rows label.label,
 box.queue label.label {
   font-weight: 600;
@@ -52,28 +56,18 @@ listview.rows > row:selected box.line {
   box-shadow: inset 0 0 0 1px var(--fg-2);
 }
 
-listview.rows > row:hover box.line:not(.critical) {
+listview.rows > row:hover box.line {
   --soft: var(--fg);
   background-color: var(--dim);
 }
 
-listview.rows > row:focus-within box.line,
-listview.rows box.line.critical {
+listview.rows > row:focus-within box.line {
   --ink: var(--bg);
   --paper: var(--fg);
   --soft: var(--bg);
-  background-color: var(--fg);
+  background-color: var(--accent);
   color: var(--bg);
   box-shadow: none;
-}
-
-listview.rows > row:focus-within box.line {
-  background-color: var(--accent);
-}
-
-listview.rows > row:focus-within box.line.critical {
-  outline: 2px solid var(--bg);
-  outline-offset: -4px;
 }
 
 box.pane {
