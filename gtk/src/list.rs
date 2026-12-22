@@ -81,6 +81,7 @@ impl List {
         view.add_css_class("rows");
         let root = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
+            .overlay_scrolling(false)
             .hexpand(true)
             .vexpand(true)
             .child(&view)

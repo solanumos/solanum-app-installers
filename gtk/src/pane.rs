@@ -103,6 +103,7 @@ impl Pane {
         parts.into_iter().for_each(|part| column.append(part));
         let root = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
+            .overlay_scrolling(false)
             .width_request(WIDE)
             .hexpand(false)
             .child(&column)
