@@ -9,7 +9,7 @@ use software_core::preview::refusal;
 use software_core::releases::SHARED;
 use software_core::sizes::listed;
 use solanum_common::apt::Run;
-use solanum_common::events::{self, Event, Kind};
+use solanum_common::events::{self, Ending, Event, Kind};
 use solanum_common::log;
 use solanum_common::run::Limit;
 use solanum_common::words::t;
@@ -23,16 +23,37 @@ const FRESH: Duration = Duration::from_secs(60 * 60);
 const FORMAT: &str = "${Package}\t${db:Status-Status}\t${Version}\n";
 const HALF: u64 = 50;
 const PARTLY: &str = "W: Some index files failed to download";
+const BROKE: &str = "Sub-process /usr/bin/dpkg returned an error";
+const WHOLE: [&str; 3] = ["installed", "config-files", "not-installed"];
 
 pub type Versions = HashMap<String, String>;
 
-pub fn installed() -> Versions {
+fn known() -> String {
     let asked = Limit::secs(60)
         .most(64 << 20)
         .english()
         .capture("dpkg-query", &["-W", "-f", FORMAT]);
-    let text = asked.map(|output| output.text()).unwrap_or_default();
-    text.lines()
+    asked.map(|output| output.text()).unwrap_or_default()
+}
+
+fn half() -> Vec<String> {
+    let known = known();
+    let fields = known.lines().filter_map(|line| line.split_once('\t'));
+    let states = fields.map(|(name, rest)| (name, rest.split('\t').next().unwrap_or("")));
+    let half = states.filter(|(_, state)| !WHOLE.contains(state));
+    half.map(|(name, _)| name.to_string()).collect()
+}
+
+fn broke(ending: &Ending) -> Option<String> {
+    let dpkg = ending.errors.lines().any(|line| line.contains(BROKE));
+    let half = if dpkg { half() } else { Vec::new() };
+    let left = "dpkg returned an error, and left %s half set up";
+    (!half.is_empty()).then(|| t(left, &[&listed(&half)]))
+}
+
+pub fn installed() -> Versions {
+    known()
+        .lines()
         .filter_map(|line| {
             let mut fields = line.split('\t');
             let (name, state, version) = (fields.next()?, fields.next()?, fields.next()?);
@@ -76,7 +97,10 @@ fn apt(work: &Work, run: Run, said: &mut Vec<String>) -> Result<(), Trouble> {
     match done {
         Ok(()) => Ok(()),
         Err(ending) if ending.stopped => Err(Trouble::Stopped),
-        Err(ending) => Err(Trouble::Failed(why.unwrap_or_else(|| ending.to_string()))),
+        Err(ending) => {
+            let why = broke(&ending).or(why);
+            Err(Trouble::Failed(why.unwrap_or_else(|| ending.to_string())))
+        }
     }
 }
 
