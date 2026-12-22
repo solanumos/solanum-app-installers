@@ -121,7 +121,9 @@ pub fn search(text: &str, options: Options) -> Done {
 }
 
 fn planned(item: &Item) -> Vec<String> {
-    let change = item.change();
+    let Some(change) = item.change() else {
+        return Vec::new();
+    };
     let mut lines = vec![change.command()];
     match Preview::make(&[change]) {
         Ok(preview) => match preview.refused() {

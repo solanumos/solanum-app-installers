@@ -44,6 +44,7 @@ fn wanted(act: Act, item: &Item, options: Options) -> Option<Named> {
         });
     }
     let done = match act {
+        Act::Remove if item.installed => "SolanumOS needs %s, so it stays",
         Act::Install => "%s is installed already",
         Act::Remove => "%s isn't installed",
     };

@@ -97,13 +97,16 @@ impl Item {
     pub fn acts(&self) -> &'static [Act] {
         match (self.installed, self.half || !self.newer.is_empty()) {
             (false, _) => &[Act::Install],
+            (true, true) if self.needed => &[Act::Install],
             (true, true) => &[Act::Install, Act::Remove],
+            (true, false) if self.needed => &[],
             (true, false) => &[Act::Remove],
         }
     }
 
-    pub fn change(&self) -> Change {
-        Change::new(self.acts()[0], self.key.clone())
+    pub fn change(&self) -> Option<Change> {
+        let act = self.acts().first()?;
+        Some(Change::new(*act, self.key.clone()))
     }
 
     pub fn named(&self, act: Act) -> Named {
@@ -135,8 +138,8 @@ impl Item {
     }
 
     pub fn facts(&self, details: &Details) -> String {
-        let needed = match self.needed {
-            true => t("Part of SolanumOS", &[]),
+        let needed = match self.needed && self.installed {
+            true => t("Part of SolanumOS, so it stays", &[]),
             false => String::new(),
         };
         let parts = [
