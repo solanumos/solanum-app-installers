@@ -6,7 +6,8 @@ use solanum_common::words::t;
 
 use crate::row::caption;
 
-const WIDE: i32 = 480;
+const LEAST: i32 = 16;
+const WIDE: i32 = 56;
 const START: &str = "https://";
 
 pub struct Form {
@@ -25,7 +26,11 @@ pub struct Wanted {
 }
 
 fn field(root: &gtk::Box, label: &str, hint: &str) -> gtk::Entry {
-    let entry = gtk::Entry::builder().placeholder_text(hint).build();
+    let entry = gtk::Entry::builder()
+        .placeholder_text(hint)
+        .width_chars(LEAST)
+        .max_width_chars(WIDE)
+        .build();
     entry.update_property(&[gtk::accessible::Property::Label(label)]);
     let part = gtk::Box::new(gtk::Orientation::Vertical, 8);
     part.append(&caption(label, "heading"));
@@ -38,7 +43,6 @@ impl Form {
     pub fn new() -> Rc<Form> {
         let root = gtk::Box::new(gtk::Orientation::Vertical, 16);
         root.add_css_class("form");
-        root.set_width_request(WIDE);
         root.set_halign(gtk::Align::Start);
         root.set_visible(false);
         let name = field(&root, &t("Name", &[]), &t("Mail", &[]));
@@ -51,6 +55,7 @@ impl Form {
         let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         let back = gtk::Button::with_label(&t("Go back", &[]));
         let add = gtk::Button::with_label(&t("Add the web app", &[]));
+        add.add_css_class("main");
         buttons.append(&back);
         buttons.append(&add);
         root.append(&buttons);
