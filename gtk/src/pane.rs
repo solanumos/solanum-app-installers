@@ -6,6 +6,7 @@ use software_core::change::Act;
 use software_core::items::{Details, Entry, Item};
 use software_core::sizes::UNITS;
 use solanum_common::log;
+use solanum_common::look::Slide;
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::gtk::{self, gio, glib};
 use solanum_common::words::t;
@@ -19,7 +20,7 @@ const ROOM: i32 = 288;
 const BIG: i32 = 56;
 
 pub struct Pane {
-    pub root: gtk::ScrolledWindow,
+    pub root: gtk::Overlay,
     pub shot: Rc<Shot>,
     pub back: gtk::Button,
     picture: Picture,
@@ -34,6 +35,7 @@ pub struct Pane {
     about: gtk::Label,
     holds: gtk::Label,
     home: Home,
+    slide: Slide,
     last: RefCell<Option<Entry>>,
 }
 
@@ -154,13 +156,10 @@ impl Pane {
             home.button.upcast_ref(),
         ];
         parts.into_iter().for_each(|part| column.append(part));
-        let root = gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .overlay_scrolling(false)
-            .width_request(WIDE)
-            .hexpand(false)
-            .child(&column)
-            .build();
+        let slide = Slide::new(&column);
+        let root = slide.widget().clone();
+        root.set_width_request(WIDE);
+        root.set_hexpand(false);
         root.add_css_class("beside");
         Pane {
             root,
@@ -178,6 +177,7 @@ impl Pane {
             about,
             holds,
             home,
+            slide,
             last: RefCell::default(),
         }
     }
@@ -202,7 +202,7 @@ impl Pane {
             .zip(entry)
             .is_some_and(|(last, entry)| last.same(entry));
         if !again {
-            self.root.vadjustment().set_value(0.0);
+            self.slide.to(0.0);
         }
     }
 

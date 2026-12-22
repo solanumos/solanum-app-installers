@@ -13,6 +13,7 @@ use solanum_common::words::t;
 use crate::icons::Icons;
 use crate::lines::Lines;
 use crate::row::{Row, Shows};
+use crate::slide::{Sight, Slide, Span};
 
 const FAR: isize = 10;
 
@@ -32,6 +33,7 @@ type Heard = Rc<dyn Fn(Pressed)>;
 pub struct List {
     pub root: gtk::ScrolledWindow,
     view: gtk::ListView,
+    slide: Rc<Slide>,
     lines: Lines,
     picks: gtk::SingleSelection,
     entries: RefCell<Vec<Entry>>,
@@ -82,6 +84,20 @@ fn described(heading: &str, entry: &Entry, marked: Option<Act>) -> String {
     said.join(". ")
 }
 
+fn sight(view: &gtk::ListView) -> Sight {
+    let span = |row: &gtk::Widget| -> Option<Span> {
+        let bounds = row.compute_bounds(view)?;
+        let top = f64::from(bounds.y());
+        Some((top, top + f64::from(bounds.height())))
+    };
+    let rows = std::iter::successors(view.first_child(), |row| row.next_sibling());
+    let rows = rows.filter(WidgetExt::is_child_visible);
+    Sight {
+        rows: rows.filter_map(|row| span(&row)).collect(),
+        held: view.focus_child().as_ref().and_then(span),
+    }
+}
+
 impl List {
     pub fn new(desk: Rc<RefCell<Desk>>, icons: Icons) -> Rc<List> {
         let lines = Lines::default();
@@ -98,9 +114,15 @@ impl List {
             .child(&view)
             .build();
         root.add_css_class("list");
+        let own = view.downgrade();
+        let slide = Slide::new(&root, move || {
+            let view = own.upgrade();
+            view.map_or_else(Sight::default, |view| sight(&view))
+        });
         let list = Rc::new(List {
             root,
             view,
+            slide,
             lines,
             picks,
             entries: RefCell::default(),
@@ -225,6 +247,7 @@ impl List {
     pub fn fit(&self, room: Option<i32>) {
         if self.room.replace(room) != room {
             self.redraw();
+            self.slide.settle(false);
         }
     }
 
@@ -303,6 +326,11 @@ impl List {
     }
 
     pub fn go(&self, at: usize, focus: bool) {
+        self.reach(at, focus);
+        self.slide.settle(false);
+    }
+
+    fn reach(&self, at: usize, focus: bool) {
         let flags = gtk::ListScrollFlags::SELECT | gtk::ListScrollFlags::FOCUS;
         self.view.scroll_to(at as u32, flags, None);
         if focus {
@@ -357,7 +385,8 @@ impl List {
         let now = self.picks.selected() as usize;
         let at = at.or_else(|| self.first());
         if let Some(at) = at.filter(|at| focus || *at != now) {
-            self.go(at, focus);
+            self.reach(at, focus);
+            self.slide.settle(!alike);
         }
         self.quiet.set(false);
         self.hear(Pressed::Moved);

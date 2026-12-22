@@ -14,6 +14,7 @@ mod row;
 mod running;
 mod sheet;
 mod shot;
+mod slide;
 mod tray;
 mod window;
 

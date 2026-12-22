@@ -22,13 +22,12 @@ scrolledwindow.list {
   margin-top: 12px;
 }
 
-scrolledwindow.list > scrollbar,
-scrolledwindow.beside > scrollbar {
-  margin-left: -8px;
+scrolledwindow.list > scrollbar {
+  margin-left: -16px;
 }
 
 scrolledwindow.list > undershoot.bottom,
-scrolledwindow.beside > undershoot.bottom {
+overlay.beside > scrolledwindow > undershoot.bottom {
   box-shadow: none;
 }
 
@@ -40,7 +39,7 @@ dropdown.choice.under {
   margin: 0 32px 8px;
 }
 
-scrolledwindow.beside:not(.whole) {
+overlay.beside:not(.whole) {
   box-shadow: inset 1px 0 0 0 var(--line);
 }
 
@@ -153,7 +152,7 @@ box.pane {
   padding: 16px 32px 24px 24px;
 }
 
-scrolledwindow.whole box.pane {
+overlay.whole box.pane {
   padding-left: 32px;
 }
 
