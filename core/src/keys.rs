@@ -45,7 +45,7 @@ pub fn hints(entry: Option<&Entry>, marked: usize) -> Vec<Hint> {
         Some(first) => hints.push(("Enter", first.label.to_lowercase())),
         None => {}
     }
-    if item {
+    if matches!(entry, Entry::Item(item) if !item.acts().is_empty()) {
         hints.push(("Space", t("mark", &[])));
     }
     if let Some(remove) = actions.find(|action| action.does.removes()) {
