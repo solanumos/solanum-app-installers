@@ -36,8 +36,8 @@ pub struct Window {
     pub tray: Tray,
     pub desk: Rc<RefCell<Desk>>,
     entering: Cell<bool>,
+    roomy: Cell<bool>,
     waiting: RefCell<Option<Vec<Entry>>>,
-    middle: gtk::Box,
 }
 
 impl Window {
@@ -69,8 +69,8 @@ impl Window {
             tray: Tray::new(),
             desk,
             entering: Cell::new(true),
+            roomy: Cell::new(true),
             waiting: RefCell::default(),
-            middle: gtk::Box::new(gtk::Orientation::Horizontal, 0),
         });
         window.lay_out();
         window.listen();
@@ -85,18 +85,27 @@ impl Window {
     }
 
     fn lay_out(&self) {
-        self.middle.append(&self.list.root);
-        self.middle.append(&self.pane.root);
         let body = &self.frame.body;
         body.append(&self.running.root);
-        body.append(&self.middle);
+        body.append(&self.list.root);
         body.append(&self.form.root);
+        self.frame.across.append(&self.pane.root);
         self.frame.foot.append(&self.notice.root);
         self.frame.foot.append(&self.tray.root);
         self.window.set_child(Some(&self.frame.root));
         self.running.show(None);
         self.tray.show(&[]);
         self.frame.select(Some(Page::Apps));
+        self.arrange();
+    }
+
+    pub fn arrange(&self) {
+        let desk = self.desk.borrow();
+        let form = self.form.root.is_visible();
+        let works = desk.on(Page::Running) && desk.job.is_some();
+        self.running.root.set_visible(works && !form);
+        self.list.root.set_visible(!form);
+        self.pane.root.set_visible(self.roomy.get() && !form);
     }
 
     fn listen(self: &Rc<Self>) {
@@ -165,7 +174,8 @@ impl Window {
                 let window = window.clone();
                 glib::idle_add_local_once(move || {
                     if let Some(window) = window.upgrade() {
-                        window.pane.root.set_visible(wide >= ROOMY);
+                        window.roomy.set(wide >= ROOMY);
+                        window.arrange();
                     }
                 });
             });
@@ -200,6 +210,14 @@ impl Window {
         ]
     }
 
+    fn focused(&self) -> Option<gtk::Widget> {
+        gtk::prelude::RootExt::focus(&self.window)
+    }
+
+    fn within(&self, zone: &impl IsA<gtk::Widget>) -> bool {
+        self.focused().is_some_and(|focus| focus.is_ancestor(zone))
+    }
+
     fn tab(&self, back: bool) {
         let direction = match back {
             true => gtk::DirectionType::TabBackward,
@@ -207,22 +225,21 @@ impl Window {
         };
         self.window.set_focus_visible(true);
         let zones = self.zones();
-        let (first, last) = (0, zones.len() - 1);
-        let focus = gtk::prelude::RootExt::focus(&self.window);
-        let holds =
-            |zone: &gtk::Widget| focus.as_ref().is_some_and(|focus| focus.is_ancestor(zone));
-        let now = zones.iter().position(holds).unwrap_or(last);
-        if now != first && now != last && zones[now].child_focus(direction) {
+        let (list, side) = (&self.list.root, &self.frame.side);
+        let now = zones.iter().position(|zone| self.within(zone));
+        let whole = now.is_none_or(|now| zones[now] == *list || zones[now] == *side);
+        let count = zones.len();
+        let now = now.unwrap_or(count - 1);
+        if !whole && zones[now].child_focus(direction) {
             return;
         }
-        let count = zones.len();
         for step in 1..=count {
             let next = (now + if back { count - step } else { step }) % count;
-            let moved = match next {
-                _ if !zones[next].is_mapped() => false,
-                next if next == first => self.list.enter(),
-                next if next == last => self.frame.enter(),
-                next => zones[next].child_focus(direction),
+            let moved = match &zones[next] {
+                zone if !zone.is_mapped() => false,
+                zone if zone == list => self.list.enter(),
+                zone if zone == side => self.frame.enter(),
+                zone => zone.child_focus(direction),
             };
             if moved {
                 return;
@@ -231,8 +248,8 @@ impl Window {
     }
 
     fn typing(&self) -> bool {
-        let focus = gtk::prelude::RootExt::focus(&self.window);
-        focus.is_some_and(|focus| focus.is::<gtk::Editable>())
+        self.focused()
+            .is_some_and(|focus| focus.is::<gtk::Editable>())
     }
 
     fn key(&self, key: gdk::Key, back: bool) -> bool {
@@ -282,7 +299,6 @@ impl Window {
     pub fn show(self: &Rc<Self>, page: Page) {
         self.desk.borrow_mut().turn(page, self.list.current());
         self.form.close();
-        self.middle.set_visible(true);
         self.frame.select(Some(page));
         self.frame.clear();
         self.load();
@@ -300,15 +316,15 @@ impl Window {
     }
 
     pub fn open_form(&self) {
-        self.middle.set_visible(false);
         self.form.open();
+        self.arrange();
         self.hint();
     }
 
     pub fn close_form(self: &Rc<Self>) {
         self.desk.borrow_mut().leave_form();
         self.form.close();
-        self.middle.set_visible(true);
+        self.arrange();
         self.enter();
     }
 
@@ -319,13 +335,12 @@ impl Window {
 
     pub fn load(self: &Rc<Self>) {
         let desk = self.desk.borrow();
-        let works = desk.on(Page::Running) && desk.job.is_some();
-        self.running.root.set_visible(works);
         let page = Some(desk.page).filter(|_| !desk.searching());
         self.frame.select(page);
         let (title, help) = desk.head();
         self.frame.head(&title, &help);
         drop(desk);
+        self.arrange();
         let entries = self.desk.borrow_mut().load();
         if let Some(entries) = entries {
             self.fill(entries);
@@ -371,6 +386,7 @@ impl Window {
         let entry = self.list.current();
         let marked = self.desk.borrow().marks.all().len();
         let searching = self.desk.borrow().searching();
+        let focus = self.focused();
         let mut pairs: Vec<keys::Hint> = match () {
             _ if self.form.root.is_visible() => vec![("Enter", t("add it", &[]))],
             _ if self.frame.listing() => {
@@ -378,8 +394,8 @@ impl Window {
             }
             _ if self.frame.typing() => vec![("Down", t("results", &[]))],
             _ if self.list.held() => keys::hints(entry.as_ref(), marked),
-            _ if self.list.current().is_none() => Vec::new(),
-            _ => vec![("Enter", t("press", &[]))],
+            _ if focus.is_some() => vec![("Enter", t("press", &[]))],
+            _ => Vec::new(),
         };
         if self.list.held() && self.pane.root.is_visible() && self.pane.shot.any() {
             pairs.push(("Left Right", t("screenshots", &[])));

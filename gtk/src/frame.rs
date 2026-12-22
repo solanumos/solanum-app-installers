@@ -24,6 +24,7 @@ type Heard = Rc<dyn Fn(Moved)>;
 pub struct Frame {
     pub root: gtk::Box,
     pub side: gtk::Box,
+    pub across: gtk::Box,
     pub body: gtk::Box,
     pub foot: gtk::Box,
     search: gtk::SearchEntry,
@@ -84,24 +85,31 @@ impl Frame {
         side.append(&search);
         side.append(&pages);
         let (title, help) = (caption("", "title"), caption("", "help"));
+        title.set_wrap(true);
         help.set_wrap(true);
         let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
         body.set_vexpand(true);
+        let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        column.add_css_class("content");
+        column.set_hexpand(true);
+        column.append(&title);
+        column.append(&help);
+        column.append(&body);
+        let across = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        across.append(&column);
         let foot = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let hints = Hints::new();
-        let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        content.add_css_class("content");
-        content.set_hexpand(true);
-        content.append(&title);
-        content.append(&help);
-        content.append(&body);
-        content.append(&foot);
-        content.append(hints.widget());
+        let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        page.set_hexpand(true);
+        page.append(&across);
+        page.append(&foot);
+        page.append(hints.widget());
         root.append(&side);
-        root.append(&content);
+        root.append(&page);
         let frame = Rc::new(Frame {
             root,
             side,
+            across,
             body,
             foot,
             search,

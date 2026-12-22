@@ -2,12 +2,18 @@ scrolledwindow.list {
   margin-top: 8px;
 }
 
-scrolledwindow.list > scrollbar {
+scrolledwindow.list > scrollbar,
+scrolledwindow.beside > scrollbar {
   margin-left: -8px;
 }
 
-scrolledwindow.list > undershoot.bottom {
+scrolledwindow.list > undershoot.bottom,
+scrolledwindow.beside > undershoot.bottom {
   box-shadow: none;
+}
+
+scrolledwindow.beside {
+  box-shadow: inset 1px 0 0 0 var(--line);
 }
 
 listview.rows {
@@ -71,7 +77,7 @@ listview.rows > row:focus-within box.line.critical {
 }
 
 box.pane {
-  padding: 8px 32px 24px 8px;
+  padding: 16px 32px 24px 24px;
 }
 
 button.shot {

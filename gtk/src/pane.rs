@@ -4,6 +4,7 @@ use std::rc::Rc;
 use software_core::actions::Action;
 use software_core::change::Act;
 use software_core::items::{Details, Entry, Item};
+use software_core::sizes::UNITS;
 use solanum_common::log;
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::gtk::{self, gio};
@@ -12,7 +13,9 @@ use crate::icons::{Icons, Picture};
 use crate::row::{caption, say};
 use crate::shot::Shot;
 
-const WIDE: i32 = 340;
+const WIDE: i32 = 344;
+const ROOM: i32 = 288;
+const GAP: i32 = 8;
 const BIG: i32 = 56;
 
 pub struct Pane {
@@ -53,14 +56,11 @@ fn open(address: &str) {
     });
 }
 
-fn head(picture: &gtk::Box, words: [&gtk::Label; 2]) -> gtk::Box {
-    let names = gtk::Box::new(gtk::Orientation::Vertical, 4);
-    names.set_valign(gtk::Align::Center);
-    words.into_iter().for_each(|label| names.append(label));
-    let head = gtk::Box::new(gtk::Orientation::Horizontal, 16);
-    head.append(picture);
-    head.append(&names);
-    head
+fn facts(item: &Item, details: &Details) -> String {
+    let facts = item.facts(details).replace(" · ", "\u{a0}· ");
+    UNITS.iter().fold(facts, |facts, unit| {
+        facts.replace(&format!(" {unit}"), &format!("\u{a0}{unit}"))
+    })
 }
 
 fn home(address: &gtk::Label) -> gtk::Button {
@@ -77,10 +77,19 @@ impl Pane {
     pub fn new(icons: Icons) -> Pane {
         let picture = Picture::new(BIG);
         let (name, detail) = (wrapped("title"), wrapped("help"));
-        let head = head(&picture.root, [&name, &detail]);
-        let buttons = gtk::Box::new(gtk::Orientation::Vertical, 8);
-        buttons.set_halign(gtk::Align::Start);
+        let names = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        names.append(&name);
+        names.append(&detail);
+        let head = gtk::Box::new(gtk::Orientation::Horizontal, 16);
+        head.append(&picture.root);
+        head.append(&names);
         let (facts, maker) = (wrapped("help"), wrapped("help"));
+        let said = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        said.append(&head);
+        said.append(&facts);
+        said.append(&maker);
+        let buttons = gtk::Box::new(gtk::Orientation::Horizontal, GAP);
+        buttons.set_halign(gtk::Align::Start);
         let (about, holds) = (wrapped("about"), wrapped("help"));
         let command = wrapped("code");
         command.set_selectable(true);
@@ -89,10 +98,8 @@ impl Pane {
         let home = home(&address);
         let column = gtk::Box::new(gtk::Orientation::Vertical, 16);
         column.add_css_class("pane");
-        let parts: [&gtk::Widget; 9] = [
-            head.upcast_ref(),
-            facts.upcast_ref(),
-            maker.upcast_ref(),
+        let parts: [&gtk::Widget; 7] = [
+            said.upcast_ref(),
             buttons.upcast_ref(),
             command.upcast_ref(),
             shot.root.upcast_ref(),
@@ -108,6 +115,7 @@ impl Pane {
             .hexpand(false)
             .child(&column)
             .build();
+        root.add_css_class("beside");
         Pane {
             root,
             shot,
@@ -151,7 +159,7 @@ impl Pane {
         let face = entry.map(|entry| entry.face(marked)).unwrap_or_default();
         self.name.set_text(&face.name);
         say(&self.detail, &face.detail);
-        let facts = item.map(|item| item.facts(&Details::default()));
+        let facts = item.map(|item| facts(item, &Details::default()));
         say(&self.facts, &facts.unwrap_or(face.badge));
         for label in [&self.maker, &self.about, &self.holds, &self.command] {
             say(label, "");
@@ -178,13 +186,23 @@ impl Pane {
     }
 
     pub fn fill(&self, item: &Item, details: &Details) {
-        say(&self.facts, &item.facts(details));
+        say(&self.facts, &facts(item, details));
         say(&self.maker, &details.maker());
         say(&self.about, &details.about);
         say(&self.holds, &item.holds(details));
         self.address.set_text(&details.homepage);
         self.home.set_visible(!details.homepage.is_empty());
         self.shot.offer(&details.shots);
+    }
+
+    fn line_up(&self, buttons: &[gtk::Button]) {
+        let wide = |button: &gtk::Button| button.measure(gtk::Orientation::Horizontal, -1).1;
+        let gaps = GAP * (buttons.len() as i32 - 1);
+        let fits = buttons.iter().map(wide).sum::<i32>() + gaps <= ROOM;
+        self.buttons.set_orientation(match fits {
+            true => gtk::Orientation::Horizontal,
+            false => gtk::Orientation::Vertical,
+        });
     }
 
     pub fn offer(&self, actions: &[Action], pressed: impl Fn(usize) + Clone + 'static) -> bool {
@@ -197,6 +215,7 @@ impl Pane {
         while let Some(button) = self.buttons.first_child() {
             self.buttons.remove(&button);
         }
+        let mut buttons = Vec::new();
         for (at, action) in actions.iter().enumerate() {
             let button = gtk::Button::with_label(&action.label);
             if at == 0 && !action.does.removes() {
@@ -205,7 +224,9 @@ impl Pane {
             let pressed = pressed.clone();
             button.connect_clicked(move |_| pressed(at));
             self.buttons.append(&button);
+            buttons.push(button);
         }
+        self.line_up(&buttons);
         self.buttons.set_visible(!labels.is_empty());
         self.offered.replace(labels);
         let first = self.buttons.first_child().filter(|_| held);

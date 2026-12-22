@@ -1,6 +1,6 @@
 use solanum_common::words::t;
 
-const UNITS: [&str; 4] = ["kB", "MB", "GB", "TB"];
+pub const UNITS: [&str; 4] = ["kB", "MB", "GB", "TB"];
 const MOST: usize = 12;
 
 pub fn size(bytes: u64) -> String {

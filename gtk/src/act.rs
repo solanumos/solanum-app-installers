@@ -59,6 +59,7 @@ impl Window {
             (marked, desk.actions(entry.as_ref()))
         };
         self.pane.show(entry.as_ref(), marked);
+        self.arrange();
         let window = Rc::downgrade(self);
         let lost = self.pane.offer(&actions, move |at| {
             if let Some(window) = window.upgrade() {
@@ -66,7 +67,7 @@ impl Window {
             }
         });
         if lost {
-            self.list.enter();
+            self.enter();
         }
         self.hint();
     }
@@ -105,9 +106,8 @@ impl Window {
         let desk = self.desk.borrow();
         self.running.show(desk.job.as_ref());
         self.frame.word(Page::Running, &desk.word());
-        if !desk.on(Page::Running) {
-            self.running.root.set_visible(false);
-        }
+        drop(desk);
+        self.arrange();
     }
 
     pub fn add_site(self: &Rc<Self>, wanted: Option<Wanted>) {
