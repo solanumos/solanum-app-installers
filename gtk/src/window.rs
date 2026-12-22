@@ -514,7 +514,7 @@ impl Window {
             ],
             _ if self.within(&self.lone.root) => {
                 let word = self.lone.button.label().unwrap_or_default();
-                vec![("Enter", word.to_lowercase())]
+                vec![("Enter", keys::small(&word))]
             }
             _ if focus.as_ref().is_some_and(|focus| focus.is::<gtk::Label>()) => {
                 vec![("Ctrl C", t("copy", &[]))]

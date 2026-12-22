@@ -33,6 +33,12 @@ pub fn run(marked: usize) -> String {
     }
 }
 
+pub fn small(label: &str) -> String {
+    let mut letters = label.chars();
+    let first = letters.next().map(char::to_lowercase);
+    first.into_iter().flatten().chain(letters).collect()
+}
+
 pub fn hints(entry: Option<&Entry>, marked: usize) -> Vec<Hint> {
     let mut hints = vec![("Up Down", t("move", &[]))];
     let Some(entry) = entry else {
@@ -41,15 +47,15 @@ pub fn hints(entry: Option<&Entry>, marked: usize) -> Vec<Hint> {
     let item = matches!(entry, Entry::Item(_));
     let mut actions = entry.actions().into_iter();
     match actions.next() {
-        Some(_) if item && marked > 0 => hints.push(("Enter", run(marked).to_lowercase())),
-        Some(first) => hints.push(("Enter", first.label.to_lowercase())),
+        Some(_) if item && marked > 0 => hints.push(("Enter", small(&run(marked)))),
+        Some(first) => hints.push(("Enter", small(&first.label))),
         None => {}
     }
     if matches!(entry, Entry::Item(item) if !item.acts().is_empty()) {
         hints.push(("Space", t("mark", &[])));
     }
     if let Some(remove) = actions.find(|action| action.does.removes()) {
-        hints.push(("Delete", remove.label.to_lowercase()));
+        hints.push(("Delete", small(&remove.label)));
     }
     hints
 }
