@@ -7,7 +7,7 @@ use software_core::items::{Details, Entry, Item};
 use software_core::sizes::UNITS;
 use solanum_common::log;
 use solanum_common::look::gtk::prelude::*;
-use solanum_common::look::gtk::{self, gio};
+use solanum_common::look::gtk::{self, gio, glib};
 
 use crate::icons::{Icons, Picture};
 use crate::row::{caption, say};
@@ -32,9 +32,14 @@ pub struct Pane {
     command: gtk::Label,
     about: gtk::Label,
     holds: gtk::Label,
-    home: gtk::Button,
-    address: gtk::Label,
+    home: Home,
     last: RefCell<Option<Entry>>,
+}
+
+struct Home {
+    button: gtk::Button,
+    words: gtk::Label,
+    address: Rc<RefCell<String>>,
 }
 
 fn wrapped(class: &str) -> gtk::Label {
@@ -56,6 +61,11 @@ fn open(address: &str) {
     });
 }
 
+fn bare(address: &str) -> &str {
+    let rest = address.split_once("://").map_or(address, |(_, rest)| rest);
+    rest.trim_end_matches('/')
+}
+
 fn facts(item: &Item, details: &Details) -> String {
     let facts = item.facts(details).replace(" · ", "\u{a0}· ");
     UNITS.iter().fold(facts, |facts, unit| {
@@ -63,14 +73,44 @@ fn facts(item: &Item, details: &Details) -> String {
     })
 }
 
-fn home(address: &gtk::Label) -> gtk::Button {
-    address.set_ellipsize(gtk::pango::EllipsizeMode::End);
-    let home = gtk::Button::builder().child(address).build();
-    home.add_css_class("name");
-    home.set_halign(gtk::Align::Start);
-    let own = address.clone();
-    home.connect_clicked(move |_| open(&own.text()));
-    home
+impl Home {
+    fn new() -> Home {
+        let words = caption("", "address");
+        words.set_wrap(true);
+        words.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+        let inner = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        inner.append(&words);
+        let button: gtk::Button = glib::Object::builder()
+            .property("accessible-role", gtk::AccessibleRole::Link)
+            .property("child", &inner)
+            .build();
+        button.add_css_class("link");
+        let address: Rc<RefCell<String>> = Rc::default();
+        let own = address.clone();
+        button.connect_clicked(move |_| open(&own.borrow()));
+        Home {
+            button,
+            words,
+            address,
+        }
+    }
+
+    fn show(&self, address: &str) {
+        let shown = bare(address);
+        self.address.replace(address.to_string());
+        self.words.set_text(shown);
+        let long = self.words.create_pango_layout(Some(shown)).pixel_size().0 > ROOM;
+        self.words.set_hexpand(long);
+        self.words.set_max_width_chars(if long { 1 } else { -1 });
+        self.button.set_halign(match long {
+            true => gtk::Align::Fill,
+            false => gtk::Align::Start,
+        });
+        self.button
+            .update_property(&[gtk::accessible::Property::Label(shown)]);
+        self.button.set_tooltip_text(Some(address));
+        self.button.set_visible(!shown.is_empty());
+    }
 }
 
 impl Pane {
@@ -94,8 +134,7 @@ impl Pane {
         let command = wrapped("code");
         command.set_selectable(true);
         let shot = Shot::new(ROOM - 2);
-        let address = caption("", "address");
-        let home = home(&address);
+        let home = Home::new();
         let column = gtk::Box::new(gtk::Orientation::Vertical, 16);
         column.add_css_class("pane");
         let parts: [&gtk::Widget; 7] = [
@@ -105,7 +144,7 @@ impl Pane {
             shot.root.upcast_ref(),
             about.upcast_ref(),
             holds.upcast_ref(),
-            home.upcast_ref(),
+            home.button.upcast_ref(),
         ];
         parts.into_iter().for_each(|part| column.append(part));
         let root = gtk::ScrolledWindow::builder()
@@ -131,7 +170,6 @@ impl Pane {
             about,
             holds,
             home,
-            address,
             last: RefCell::default(),
         }
     }
@@ -164,7 +202,7 @@ impl Pane {
         for label in [&self.maker, &self.about, &self.holds, &self.command] {
             say(label, "");
         }
-        self.home.set_visible(false);
+        self.home.show("");
         match entry {
             Some(Entry::Did(did)) => {
                 let went = did.went();
@@ -190,8 +228,7 @@ impl Pane {
         say(&self.maker, &details.maker());
         say(&self.about, &details.about);
         say(&self.holds, &item.holds(details));
-        self.address.set_text(&details.homepage);
-        self.home.set_visible(!details.homepage.is_empty());
+        self.home.show(&details.homepage);
         self.shot.offer(&details.shots);
     }
 

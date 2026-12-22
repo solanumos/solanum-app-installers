@@ -80,7 +80,8 @@ box.pane {
   padding: 16px 32px 24px 24px;
 }
 
-button.shot {
+button.shot,
+button.link {
   margin: 0;
   padding: 0;
   border: none;
@@ -96,6 +97,14 @@ button.shot {
 
 button.shot:hover {
   border-color: var(--fg-2);
+}
+
+button.link:hover {
+  background-color: var(--dim);
+}
+
+label.address {
+  text-decoration: underline;
 }
 
 box.queue {
