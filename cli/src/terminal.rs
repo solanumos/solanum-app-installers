@@ -87,7 +87,7 @@ impl Shown {
         if !self.live {
             return;
         }
-        let text = format!("{percent:>3} %  {text}");
+        let text = format!("{percent:>3}%  {text}");
         print!("{CLEAR}{}", marked(Status::Running, &text));
         let _ = io::stdout().flush();
         self.moving = true;

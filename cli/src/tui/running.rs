@@ -25,7 +25,7 @@ fn bars(job: &Job, width: usize) -> Vec<Line<'static>> {
     }
     if !job.pieces.is_empty() {
         let percent = job.percent();
-        bars.push((t("This change", &[]), percent, 100, format!("{percent} %")));
+        bars.push((t("This change", &[]), percent, 100, format!("{percent}%")));
     }
     let label = bars.iter().map(|bar| wide(&bar.0)).max().unwrap_or(0);
     let said = bars.iter().map(|bar| wide(&bar.3)).max().unwrap_or(0);
