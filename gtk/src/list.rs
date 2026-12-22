@@ -313,7 +313,7 @@ impl List {
         true
     }
 
-    fn first(&self) -> Option<usize> {
+    pub fn first(&self) -> Option<usize> {
         near(&self.entries.borrow(), 0, true)
     }
 

@@ -509,7 +509,10 @@ impl Window {
             _ if self.frame.listing() => {
                 vec![("Up Down", t("pages", &[])), ("Enter", t("open", &[]))]
             }
-            _ if self.frame.typing() => vec![("Down", t("results", &[]))],
+            _ if self.frame.typing() => match self.list.first() {
+                Some(_) => vec![("Down", t("results", &[]))],
+                None => Vec::new(),
+            },
             _ if self.list.held() => keys::hints(entry.as_ref(), marked),
             _ if self.frame.choice.held() => vec![
                 ("Down", t("rows", &[])),
