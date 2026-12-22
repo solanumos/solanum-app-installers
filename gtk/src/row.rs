@@ -29,7 +29,9 @@ pub struct Row {
     from: gtk::Label,
     detail: gtk::Label,
     room: gtk::Label,
+    end: gtk::Box,
     badge: gtk::Label,
+    switch: gtk::Switch,
 }
 
 pub fn caption(text: &str, class: &str) -> gtk::Label {
@@ -77,6 +79,14 @@ impl Row {
         text.append(&title);
         text.append(&detail);
         let (room, badge) = (caption("", "detail"), caption("", "word"));
+        let switch = gtk::Switch::builder()
+            .focusable(false)
+            .can_target(false)
+            .valign(gtk::Align::Center)
+            .build();
+        let end = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        end.append(&badge);
+        end.append(&switch);
         let boxed = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         boxed.add_css_class("check");
         boxed.append(&check);
@@ -85,7 +95,7 @@ impl Row {
         line.append(&icon.image);
         line.append(&text);
         line.append(&room);
-        line.append(&badge);
+        line.append(&end);
         root.append(&heading);
         root.append(&note);
         root.append(&line);
@@ -101,7 +111,9 @@ impl Row {
             from,
             detail,
             room,
+            end,
             badge,
+            switch,
         }
     }
 
@@ -130,7 +142,19 @@ impl Row {
         say(&self.detail, &face.detail);
         let owned = owned && !face.room.is_empty();
         say(&self.room, if owned { &face.room } else { "" });
-        say(&self.badge, if owned { "" } else { &face.badge });
+        let on = match entry {
+            Entry::Button(button) => button.on,
+            _ => None,
+        };
+        let badge = match on {
+            Some(_) => face.badge.trim_start_matches(['■', '□', ' ']),
+            None => face.badge.as_str(),
+        };
+        let badge = if owned { "" } else { badge };
+        say(&self.badge, badge);
+        self.end.set_visible(on.is_some() || !badge.is_empty());
+        self.switch.set_visible(on.is_some());
+        self.switch.set_active(on == Some(true));
         self.mark.widget().set_visible(face.status.is_some());
         if let Some(status) = face.status {
             self.mark.set(status);

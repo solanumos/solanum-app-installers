@@ -48,6 +48,7 @@ pub struct Button {
     pub label: String,
     pub detail: String,
     pub value: String,
+    pub on: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

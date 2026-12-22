@@ -28,19 +28,30 @@ fn grouped(items: impl IntoIterator<Item = Item>) -> Vec<Entry> {
     entries
 }
 
-fn button(press: Press, label: &str, detail: &str, value: &str) -> Entry {
-    Entry::Button(Button {
+fn pressed(press: Press, label: &str, detail: &str) -> Button {
+    Button {
         press,
         label: t(label, &[]),
         detail: t(detail, &[]),
+        value: String::new(),
+        on: None,
+    }
+}
+
+fn button(press: Press, label: &str, detail: &str, value: &str) -> Entry {
+    Entry::Button(Button {
         value: t(value, &[]),
+        ..pressed(press, label, detail)
     })
 }
 
 fn switch(press: Press, on: bool, label: &str, detail: &str) -> Entry {
     let word = t(if on { "On" } else { "Off" }, &[]);
-    let word = format!("{} {word}", if on { "■" } else { "□" });
-    button(press, label, detail, &word)
+    Entry::Button(Button {
+        value: format!("{} {word}", if on { "■" } else { "□" }),
+        on: Some(on),
+        ..pressed(press, label, detail)
+    })
 }
 
 fn containers() -> Vec<Entry> {
