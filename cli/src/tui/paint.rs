@@ -263,15 +263,15 @@ impl Pages {
             hints.push(("", t("type to search", &[])));
         }
         hints.push(("Tab", t("next", &[])));
+        if self.zone != Zone::Search {
+            hints.push(("?", t("keys", &[])));
+        }
         let leaves = match self.zone {
             _ if searching => "clear",
             Zone::Search => "go back",
             _ => "close",
         };
         hints.push(("Esc", t(leaves, &[])));
-        if self.zone != Zone::Search {
-            hints.push(("?", t("keys", &[])));
-        }
         hints
     }
 

@@ -82,7 +82,7 @@ impl Dialog {
         let mut hints = Vec::new();
         if !self.items.is_empty() {
             hints.push(("Up Down", t("move", &[])));
-            hints.push(("Enter", t("picks", &[])));
+            hints.push(("Enter", t("choose", &[])));
         }
         if self.last > 0 {
             let keys = match self.items.is_empty() {
@@ -91,7 +91,7 @@ impl Dialog {
             };
             hints.push((keys, t("scroll", &[])));
         }
-        hints.push(("Esc", t("goes back", &[])));
+        hints.push(("Esc", t("go back", &[])));
         hints
     }
 

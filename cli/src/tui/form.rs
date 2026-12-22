@@ -82,15 +82,11 @@ impl Form {
     }
 
     pub fn hints(&self) -> Vec<Hint> {
-        let enter = if self.at == BACK {
-            "goes back"
-        } else {
-            "add it"
-        };
+        let enter = if self.at == BACK { "go back" } else { "add it" };
         vec![
             ("Up Down", t("move", &[])),
             ("Enter", t(enter, &[])),
-            ("Esc", t("goes back", &[])),
+            ("Esc", t("go back", &[])),
         ]
     }
 
