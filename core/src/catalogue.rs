@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use solanum_common::words::t;
@@ -122,6 +123,16 @@ impl App {
             _ => None,
         }
     }
+}
+
+pub fn about() -> HashMap<String, String> {
+    lines("about")
+        .into_iter()
+        .filter_map(|fields| {
+            let (id, words) = fields.split_first()?;
+            Some((id.clone(), t(&words.join(" "), &[])))
+        })
+        .collect()
 }
 
 pub fn apps() -> Vec<App> {

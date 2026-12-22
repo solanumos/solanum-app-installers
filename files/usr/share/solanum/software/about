@@ -1,0 +1,26 @@
+helium A browser built on Chromium, without Google's services
+brave A browser that blocks ads and trackers
+chrome Google's browser
+librewolf Firefox, set up for privacy
+zen A browser built on Firefox, with its tabs on the side
+whatsapp WhatsApp's website, in a window of its own
+signal Encrypted messages and calls
+vesktop Discord, with screen sharing that works on Wayland
+teams Microsoft Teams, from its website
+slack Messages for teams
+element Chat on the Matrix network
+obsidian Notes that link to each other, kept as plain files
+onlyoffice Documents, spreadsheets and slides
+localsend Sends files to devices on the same network
+bitwarden Passwords, kept in an encrypted vault
+mullvad Mullvad's VPN
+protonvpn Proton's VPN
+forticlient Fortinet's VPN, for work networks
+1password Passwords, kept in an encrypted vault
+tailscale Joins your devices in one private network
+spotify Music and podcasts, from Spotify
+chezmoi Keeps your settings files the same on every computer
+missioncenter What uses the processor, memory, disk and network
+flatseal What each Flatpak app may reach
+bottles Runs Windows programs
+heroic Games from Epic, GOG and Amazon

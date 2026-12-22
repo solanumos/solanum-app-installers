@@ -20,6 +20,7 @@ pub struct Store {
     pub flathub: Vec<Described>,
     pub flatpaks: BTreeMap<String, Flatpak>,
     pub problem: Option<String>,
+    about: HashMap<String, String>,
     of_package: HashMap<String, usize>,
     of_flatpak: HashMap<String, usize>,
 }
@@ -57,6 +58,7 @@ impl Store {
         let problem = packages.as_ref().err().cloned();
         Store {
             apps: catalogue::apps(),
+            about: catalogue::about(),
             packages: packages.unwrap_or_default(),
             of_package: places(&debian),
             of_flatpak: places(&flathub),
@@ -127,7 +129,9 @@ impl Store {
         let detail = described
             .map(|described| &described.summary)
             .filter(|summary| !summary.is_empty())
-            .or(package.map(|package| &package.summary));
+            .or(package.map(|package| &package.summary))
+            .filter(|summary| !summary.is_empty())
+            .or_else(|| self.about.get(&app.id));
         let size = match &app.source {
             Source::Flatpak(id) => self.flatpaks.get(id).map_or(0, |flatpak| flatpak.size),
             _ => self.weight(&app.packages),
