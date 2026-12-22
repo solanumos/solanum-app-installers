@@ -7,7 +7,7 @@ listview.rows {
 }
 
 listview.rows > row label.heading {
-  padding: 16px 16px 8px;
+  padding: 16px 16px 4px;
 }
 
 listview.rows > row label.help {
@@ -33,6 +33,10 @@ listview.rows > row:selected box.line {
   box-shadow: inset 0 0 0 1px var(--fg-2);
 }
 
+listview.rows > row:hover box.line {
+  background-color: var(--dim);
+}
+
 listview.rows > row:focus-within box.line,
 listview.rows box.line.critical {
   --ink: var(--bg);
@@ -43,6 +47,10 @@ listview.rows box.line.critical {
   box-shadow: none;
 }
 
+listview.rows > row:focus-within box.line {
+  background-color: var(--accent);
+}
+
 listview.rows > row:focus-within box.line.critical {
   outline: 2px solid var(--bg);
   outline-offset: -4px;
@@ -50,10 +58,6 @@ listview.rows > row:focus-within box.line.critical {
 
 box.pane {
   padding: 8px 32px 24px 8px;
-}
-
-box.pane label.title {
-  font-size: 22px;
 }
 
 button.shot {
@@ -85,7 +89,7 @@ box.form {
 
 box.tray,
 box.notice {
-  padding: 8px 24px;
+  padding: 8px 32px;
   background-color: var(--raise);
   box-shadow: inset 0 1px 0 0 var(--line);
 }

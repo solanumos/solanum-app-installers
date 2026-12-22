@@ -66,6 +66,7 @@ impl Row {
         mark.widget().set_valign(gtk::Align::Center);
         let icon = Icon::new(SIZE);
         let (name, from) = (one_line("label"), caption("", "word"));
+        from.add_css_class("whose");
         let detail = one_line("help");
         let title = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         title.append(&name);
