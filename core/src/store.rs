@@ -10,7 +10,7 @@ use crate::flatpak::{self, Flatpak};
 use crate::items::{Details, Item};
 use crate::kits::{self, Kit};
 use crate::packages::{Package, Packages, older};
-use crate::{releases, web};
+use crate::{launchers, releases, web};
 
 #[derive(Clone, Debug, Default)]
 pub struct Store {
@@ -132,13 +132,21 @@ impl Store {
             Source::Flatpak(id) => self.flatpaks.get(id).map_or(0, |flatpak| flatpak.size),
             _ => self.weight(&app.packages),
         };
+        let installed = self.has(app);
+        let mut names = vec![app.id.as_str()];
+        names.extend(app.packages.iter().map(String::as_str));
+        names.extend(described.map(|described| described.id.as_str()));
+        if let Source::Flatpak(id) = &app.source {
+            names.push(id);
+        }
         let item = Item {
+            opens: launchers::of(installed, &names),
             key: app.key(),
             name: app.name.clone(),
             detail: detail.cloned().unwrap_or_default(),
             from,
             group: app.group_label(),
-            installed: self.has(app),
+            installed,
             half: app.packages.iter().any(|name| self.half(name)),
             needed: app.packages.iter().any(|name| self.needed(name)),
             size,
@@ -163,6 +171,7 @@ impl Store {
         let installed = |name: &str| self.packages.installed(name);
         let names: Vec<String> = kit.packages.iter().map(|name| name.to_string()).collect();
         Item {
+            opens: String::new(),
             key: kit.key(),
             name: kit.title(),
             detail: t(kit.help, &[]),
@@ -186,7 +195,13 @@ impl Store {
     }
 
     pub fn package_item(&self, package: &Package) -> Item {
+        let described = self.debian_app(&package.name);
+        let names: Vec<&str> = described
+            .iter()
+            .flat_map(|described| [described.id.as_str(), described.package.as_str()])
+            .collect();
         let item = Item {
+            opens: launchers::of(package.installed, &names),
             key: Key::new(Kind::Package, &package.name),
             name: package.name.clone(),
             detail: package.summary.clone(),
@@ -200,13 +215,15 @@ impl Store {
             icon: String::new(),
             stock: String::new(),
         };
-        item.pictured(self.debian_app(&package.name))
+        item.pictured(described)
     }
 
     pub fn debian_item(&self, described: &Described) -> Item {
         let package = self.packages.get(&described.package);
         let installed = package.filter(|package| package.installed);
+        let names = [described.id.as_str(), described.package.as_str()];
         let item = Item {
+            opens: launchers::of(installed.is_some(), &names),
             key: Key::new(Kind::Package, &described.package),
             name: described.name.clone(),
             detail: described.summary.clone(),
@@ -231,6 +248,7 @@ impl Store {
             .or_else(|| mine.map(|mine| mine.name.clone()));
         let elsewhere = mine.is_some_and(|mine| mine.origin != flatpak::FLATHUB);
         let item = Item {
+            opens: launchers::of(mine.is_some(), &[id]),
             key: Key::new(Kind::Flatpak, id),
             name: named.unwrap_or_else(|| id.to_string()),
             detail: described.map_or(String::new(), |described| described.summary.clone()),

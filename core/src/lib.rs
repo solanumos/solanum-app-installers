@@ -15,6 +15,7 @@ pub mod job;
 pub mod keys;
 pub mod kits;
 pub mod languages;
+pub mod launchers;
 pub mod lists;
 pub mod model;
 pub mod now;

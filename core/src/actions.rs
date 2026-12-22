@@ -16,6 +16,7 @@ pub enum Does {
     OnlyInstalled(bool),
     LargestFirst(bool),
     AddSite,
+    Launch(String),
     OpenSite(String),
     RemoveSite(String),
     Database(Care, String),
@@ -168,7 +169,12 @@ impl Entry {
     pub fn actions(&self) -> Vec<Action> {
         match self {
             Entry::Heading { .. } | Entry::Note { .. } => Vec::new(),
-            Entry::Item(item) => item.acts().iter().map(|act| item.action(*act)).collect(),
+            Entry::Item(item) => {
+                let opens = Some(&item.opens).filter(|file| !file.is_empty() && !item.half);
+                let open = opens.map(|file| action("Open", Does::Launch(file.clone())));
+                let acts = item.acts().iter().map(|act| item.action(*act));
+                open.into_iter().chain(acts).collect()
+            }
             Entry::Button(button) => vec![button.press.action()],
             Entry::Site(found) => site(found),
             Entry::Database(found) => database(found),

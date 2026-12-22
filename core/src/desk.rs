@@ -45,7 +45,7 @@ pub struct Desk {
 pub enum Aim {
     Nothing,
     Named(String),
-    Same(Entry),
+    Same(Box<Entry>),
 }
 
 #[derive(Clone, Debug)]
@@ -131,7 +131,7 @@ impl Desk {
         let before = on.filter(|_| again).or_else(|| left.cloned());
         let aim = match &self.thing {
             Some(word) => Aim::Named(word.clone()),
-            None => before.map_or(Aim::Nothing, Aim::Same),
+            None => before.map_or(Aim::Nothing, |before| Aim::Same(Box::new(before))),
         };
         if self.ready {
             self.thing = None;

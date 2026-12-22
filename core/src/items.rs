@@ -26,6 +26,7 @@ pub struct Item {
     pub newer: String,
     pub icon: String,
     pub stock: String,
+    pub opens: String,
 }
 
 const MANY: usize = 2000;

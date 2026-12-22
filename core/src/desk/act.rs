@@ -1,3 +1,4 @@
+use solanum_common::run;
 use solanum_common::status::Status;
 use solanum_common::words::t;
 
@@ -109,6 +110,7 @@ impl Desk {
                 return vec![Shows::Load];
             }
             Does::AddSite => return vec![Shows::Form],
+            Does::Launch(file) => return self.launch(&file),
             Does::Copy(text) => return vec![Shows::Copy(text)],
             Does::Stop => return self.stop(),
             Does::Set(setting) => Ask::Set(setting),
@@ -118,6 +120,16 @@ impl Desk {
         };
         self.model.ask(ask);
         Vec::new()
+    }
+
+    fn launch(&self, file: &str) -> Vec<Shows> {
+        match run::detach("gio", &["launch", file]) {
+            Ok(()) => Vec::new(),
+            Err(error) => {
+                let why = t("It didn't open: %s", &[&error]);
+                vec![Shows::Notice(Status::Fail, why)]
+            }
+        }
     }
 
     pub fn mark(&mut self, on: Option<&Entry>) -> Vec<Shows> {
