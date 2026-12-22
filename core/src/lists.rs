@@ -38,7 +38,9 @@ fn button(press: Press, label: &str, detail: &str, value: &str) -> Entry {
 }
 
 fn switch(press: Press, on: bool, label: &str, detail: &str) -> Entry {
-    button(press, label, detail, if on { "On" } else { "Off" })
+    let word = t(if on { "On" } else { "Off" }, &[]);
+    let word = format!("{} {word}", if on { "■" } else { "□" });
+    button(press, label, detail, &word)
 }
 
 fn containers() -> Vec<Entry> {
