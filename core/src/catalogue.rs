@@ -77,8 +77,7 @@ impl Source {
     pub fn label(&self) -> String {
         let label = match self {
             Source::Debian => "Debian",
-            Source::Vendor(_) => "Maker's repository",
-            Source::Release(_) => "Maker's release",
+            Source::Vendor(_) | Source::Release(_) => "From its maker",
             Source::Flatpak(_) => "Flathub",
             Source::Web(_) => "Web app",
         };
