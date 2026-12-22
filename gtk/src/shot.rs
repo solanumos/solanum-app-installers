@@ -46,6 +46,7 @@ impl Shot {
             .build();
         let button = gtk::Button::builder().child(&picture).build();
         button.add_css_class("shot");
+        button.set_halign(gtk::Align::Start);
         let words = caption("", "help");
         words.set_wrap(true);
         words.set_max_width_chars(1);
@@ -163,7 +164,7 @@ impl Shot {
 
     fn draw(&self, texture: &gdk::Texture) {
         let high = self.wide * texture.height() / texture.width().max(1);
-        self.picture.set_height_request(high.min(HIGHEST));
+        self.picture.set_size_request(self.wide, high.min(HIGHEST));
         self.picture.set_paintable(Some(texture));
         self.button.set_visible(true);
         if self.show.has_focus() {

@@ -21,7 +21,7 @@ dropdown.choice {
   margin: 24px 32px 0 0;
 }
 
-scrolledwindow.beside {
+scrolledwindow.beside:not(.whole) {
   box-shadow: inset 1px 0 0 0 var(--line);
 }
 
@@ -81,6 +81,10 @@ listview.rows > row:focus-within box.line {
 
 box.pane {
   padding: 16px 32px 24px 24px;
+}
+
+scrolledwindow.whole box.pane {
+  padding-left: 32px;
 }
 
 button.shot,

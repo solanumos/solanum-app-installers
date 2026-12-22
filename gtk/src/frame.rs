@@ -25,7 +25,9 @@ type Heard = Rc<dyn Fn(Moved)>;
 pub struct Frame {
     pub root: gtk::Box,
     pub side: gtk::Box,
+    pub room: gtk::ScrolledWindow,
     pub across: gtk::Box,
+    pub column: gtk::Box,
     pub body: gtk::Box,
     pub foot: gtk::Box,
     pub choice: Rc<Choice>,
@@ -105,20 +107,30 @@ impl Frame {
         column.append(&head);
         column.append(&body);
         let across = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        across.set_vexpand(true);
         across.append(&column);
         let foot = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let hints = Hints::new();
         let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        page.set_hexpand(true);
         page.append(&across);
         page.append(&foot);
         page.append(hints.widget());
+        let room = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::External)
+            .vscrollbar_policy(gtk::PolicyType::Never)
+            .propagate_natural_width(true)
+            .hexpand(true)
+            .vexpand(true)
+            .child(&page)
+            .build();
         root.append(&side);
-        root.append(&page);
+        root.append(&room);
         let frame = Rc::new(Frame {
             root,
             side,
+            room,
             across,
+            column,
             body,
             foot,
             choice,

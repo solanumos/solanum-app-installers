@@ -8,12 +8,13 @@ use software_core::sizes::UNITS;
 use solanum_common::log;
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::gtk::{self, gio, glib};
+use solanum_common::words::t;
 
 use crate::icons::{Icons, Picture};
 use crate::row::{caption, say};
 use crate::shot::Shot;
 
-const WIDE: i32 = 344;
+pub const WIDE: i32 = 344;
 const ROOM: i32 = 288;
 const GAP: i32 = 8;
 const BIG: i32 = 56;
@@ -21,6 +22,7 @@ const BIG: i32 = 56;
 pub struct Pane {
     pub root: gtk::ScrolledWindow,
     pub shot: Rc<Shot>,
+    pub back: gtk::Button,
     picture: Picture,
     icons: Icons,
     name: gtk::Label,
@@ -120,9 +122,14 @@ impl Pane {
         let names = gtk::Box::new(gtk::Orientation::Vertical, 4);
         names.append(&name);
         names.append(&detail);
+        let back = gtk::Button::with_label(&t("Go back", &[]));
+        back.add_css_class("name");
+        back.set_valign(gtk::Align::Start);
+        back.set_visible(false);
         let head = gtk::Box::new(gtk::Orientation::Horizontal, 16);
         head.append(&picture.root);
         head.append(&names);
+        head.append(&back);
         let (facts, maker) = (wrapped("help"), wrapped("help"));
         let said = gtk::Box::new(gtk::Orientation::Vertical, 8);
         said.append(&head);
@@ -158,6 +165,7 @@ impl Pane {
         Pane {
             root,
             shot,
+            back,
             picture,
             icons,
             name,
@@ -172,6 +180,20 @@ impl Pane {
             home,
             last: RefCell::default(),
         }
+    }
+
+    pub fn whole(&self, whole: bool) {
+        self.back.set_visible(whole);
+        self.root.set_hexpand(whole);
+        match whole {
+            true => self.root.add_css_class("whole"),
+            false => self.root.remove_css_class("whole"),
+        }
+    }
+
+    pub fn enter(&self) -> bool {
+        let into = gtk::DirectionType::TabForward;
+        self.buttons.child_focus(into) || self.root.child_focus(into)
     }
 
     fn turned_to(&self, entry: Option<&Entry>) {

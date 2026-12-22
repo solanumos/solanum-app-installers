@@ -24,6 +24,7 @@ pub enum Pressed {
     Mark,
     Remove,
     Turn(i32),
+    Look(usize),
 }
 
 type Heard = Rc<dyn Fn(Pressed)>;
@@ -156,6 +157,15 @@ impl List {
         if let Some(around) = row.check.parent() {
             around.add_controller(click);
         }
+        let look = gtk::GestureClick::new();
+        let (list, own) = (Rc::downgrade(self), item.downgrade());
+        look.connect_released(move |_, _, _, _| {
+            let item = own.upgrade().filter(gtk::ListItem::is_selectable);
+            if let (Some(list), Some(item)) = (list.upgrade(), item) {
+                list.hear(Pressed::Look(item.position() as usize));
+            }
+        });
+        row.root.add_controller(look);
         let (list, own) = (Rc::downgrade(self), item.downgrade());
         row.again.connect_clicked(move |_| {
             if let (Some(list), Some(item)) = (list.upgrade(), own.upgrade()) {
@@ -278,7 +288,7 @@ impl List {
         }
     }
 
-    fn go(&self, at: usize, focus: bool) {
+    pub fn go(&self, at: usize, focus: bool) {
         let flags = gtk::ListScrollFlags::SELECT | gtk::ListScrollFlags::FOCUS;
         self.view.scroll_to(at as u32, flags, None);
         if focus {

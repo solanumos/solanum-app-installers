@@ -6,6 +6,7 @@ use software_core::items::Entry;
 use software_core::keys;
 use software_core::pages::Page;
 use solanum_common::log;
+use solanum_common::look::SIDE;
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::gtk::{self, gdk, glib};
 use solanum_common::words::t;
@@ -17,14 +18,15 @@ use crate::icons::Icons;
 use crate::list::{List, Pressed};
 use crate::lone::Lone;
 use crate::notice::Notice;
-use crate::pane::Pane;
+use crate::pane::{self, Pane};
 use crate::running::Running;
 use crate::sheet;
 use crate::tray::Tray;
 
 const WIDE: i32 = 1180;
 const HIGH: i32 = 720;
-const ROOMY: i32 = 860;
+const ROOMY: i32 = SIDE + 424 + pane::WIDE;
+const FEW: usize = 2;
 
 pub struct Window {
     pub window: gtk::ApplicationWindow,
@@ -39,7 +41,9 @@ pub struct Window {
     pub tray: Tray,
     pub desk: Rc<RefCell<Desk>>,
     entering: Cell<bool>,
+    least: Cell<i32>,
     roomy: Cell<bool>,
+    looking: Cell<bool>,
     waiting: RefCell<Option<Vec<Entry>>>,
 }
 
@@ -73,7 +77,9 @@ impl Window {
             tray: Tray::new(),
             desk,
             entering: Cell::new(true),
+            least: Cell::new(ROOMY),
             roomy: Cell::new(true),
+            looking: Cell::new(false),
             waiting: RefCell::default(),
         });
         window.lay_out();
@@ -110,12 +116,42 @@ impl Window {
         let works = desk.on(Page::Running) && desk.job.is_some();
         let shown = self.list.current().filter(Entry::chosen);
         let told = shown.is_some_and(|entry| !matches!(entry, Entry::Did(_)));
-        let listed = !form && !alone;
+        let (listed, roomy) = (!form && !alone, self.roomy.get());
+        let looking = self.looking.get() && listed && told && !roomy;
+        self.looking.set(looking);
         self.running.root.set_visible(works && !form);
         self.lone.root.set_visible(alone && !form);
         self.list.root.set_visible(listed);
-        let beside = self.roomy.get() && told && listed;
+        self.frame.column.set_visible(!looking);
+        self.pane.whole(looking);
+        let beside = listed && told && (roomy || looking);
         self.pane.root.set_visible(beside);
+    }
+
+    fn fit(&self) {
+        if self.roomy.get() {
+            let across = gtk::Orientation::Horizontal;
+            let column = self.frame.column.measure(across, -1).0;
+            self.least.set(ROOMY.max(SIDE + column + pane::WIDE));
+        }
+        let roomy = self.frame.root.width() >= self.least.get();
+        if self.roomy.replace(roomy) == roomy {
+            return;
+        }
+        let held = self.within(&self.pane.root);
+        self.arrange();
+        match held && !roomy {
+            true => self.enter(),
+            false => self.hint(),
+        }
+    }
+
+    fn look(&self, looking: bool) {
+        if !self.roomy.get() {
+            self.looking.set(looking);
+            self.arrange();
+            self.enter();
+        }
     }
 
     fn listen(self: &Rc<Self>) {
@@ -151,6 +187,12 @@ impl Window {
         self.form.on_end(move |wanted| {
             if let Some(window) = window.upgrade() {
                 window.add_site(wanted);
+            }
+        });
+        let window = Rc::downgrade(self);
+        self.pane.back.connect_clicked(move |_| {
+            if let Some(window) = window.upgrade() {
+                window.look(false);
             }
         });
         let window = Rc::downgrade(self);
@@ -191,19 +233,12 @@ impl Window {
             }
         });
         let window = Rc::downgrade(self);
-        self.window.connect_realize(move |own| {
+        self.frame.room.hadjustment().connect_changed(move |_| {
             let window = window.clone();
-            let Some(surface) = own.surface() else {
-                return;
-            };
-            surface.connect_layout(move |_, wide, _| {
-                let window = window.clone();
-                glib::idle_add_local_once(move || {
-                    if let Some(window) = window.upgrade() {
-                        window.roomy.set(wide >= ROOMY);
-                        window.arrange();
-                    }
-                });
+            glib::idle_add_local_once(move || {
+                if let Some(window) = window.upgrade() {
+                    window.fit();
+                }
             });
         });
         let keys = gtk::EventControllerKey::new();
@@ -302,6 +337,8 @@ impl Window {
     fn leave(self: &Rc<Self>) {
         if self.form.root.is_visible() {
             self.add_site(None);
+        } else if self.looking.get() {
+            self.look(false);
         } else if !self.frame.query().is_empty() {
             self.clear();
             self.load();
@@ -326,6 +363,7 @@ impl Window {
     fn search(self: &Rc<Self>) {
         let query = self.frame.query();
         if self.desk.borrow().query != query {
+            self.looking.set(false);
             self.desk.borrow_mut().query = query;
             self.load();
         }
@@ -334,6 +372,7 @@ impl Window {
     pub fn show(self: &Rc<Self>, page: Page) {
         self.desk.borrow_mut().turn(page, self.list.current());
         self.form.close();
+        self.looking.set(false);
         self.frame.select(Some(page));
         self.frame.clear();
         self.load();
@@ -365,6 +404,7 @@ impl Window {
 
     pub fn enter(&self) {
         let entered = match self.lone.entry() {
+            _ if self.looking.get() => self.pane.enter(),
             Some(_) => self.lone.button.grab_focus(),
             None => self.list.enter(),
         };
@@ -458,10 +498,18 @@ impl Window {
             _ if focus.is_some() => vec![("Enter", t("press", &[]))],
             _ => Vec::new(),
         };
-        if self.list.held() && self.pane.root.is_visible() && self.pane.shot.any() {
-            pairs.push(("Left Right", t("screenshots", &[])));
+        let told = entry.is_some_and(|entry| !matches!(entry, Entry::Did(_)));
+        match self.list.held() {
+            true if self.pane.root.is_visible() && self.pane.shot.any() => {
+                pairs.push(("Left Right", t("screenshots", &[])));
+            }
+            true if told && !self.pane.root.is_visible() => {
+                pairs.truncate(FEW);
+                pairs.push(("Right", t("more", &[])));
+            }
+            _ => {}
         }
-        let leaves = match self.form.root.is_visible() {
+        let leaves = match self.form.root.is_visible() || self.looking.get() {
             true => "go back",
             false if searching => "clear",
             false => "close",
@@ -487,7 +535,13 @@ impl Window {
             Pressed::Mark => self.mark(),
             Pressed::Remove => self.act(Desk::remove),
             Pressed::Turn(step) if self.pane.root.is_visible() => self.pane.shot.turn(step),
+            Pressed::Turn(1) => self.look(true),
             Pressed::Turn(_) => {}
+            Pressed::Look(at) if !self.roomy.get() => {
+                self.list.go(at, true);
+                self.look(true);
+            }
+            Pressed::Look(_) => {}
         }
     }
 }

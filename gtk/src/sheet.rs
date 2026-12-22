@@ -7,7 +7,7 @@ use crate::row::caption;
 
 const OWN: Own = Own {
     enter: "Do what the row's first button says, or run what you marked",
-    across: "Show an app's screenshots, and turn them",
+    across: "Show an app's screenshots, or in a narrow window everything about it",
     tab: "Go between the rows, the buttons and the pages",
 };
 
