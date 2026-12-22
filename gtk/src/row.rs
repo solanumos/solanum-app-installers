@@ -10,6 +10,13 @@ use crate::icons::{Icon, Icons};
 
 const SIZE: i32 = 32;
 
+#[derive(Clone, Copy)]
+pub struct Shows {
+    pub mixed: bool,
+    pub owned: bool,
+    pub pictured: bool,
+}
+
 pub struct Row {
     pub root: gtk::Box,
     pub check: gtk::CheckButton,
@@ -21,6 +28,7 @@ pub struct Row {
     name: gtk::Label,
     from: gtk::Label,
     detail: gtk::Label,
+    room: gtk::Label,
     badge: gtk::Label,
 }
 
@@ -67,7 +75,7 @@ impl Row {
         text.set_valign(gtk::Align::Center);
         text.append(&title);
         text.append(&detail);
-        let badge = caption("", "word");
+        let (room, badge) = (caption("", "detail"), caption("", "word"));
         let boxed = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         boxed.add_css_class("check");
         boxed.append(&check);
@@ -75,6 +83,7 @@ impl Row {
         line.append(mark.widget());
         line.append(&icon.image);
         line.append(&text);
+        line.append(&room);
         line.append(&badge);
         root.append(&heading);
         root.append(&note);
@@ -90,6 +99,7 @@ impl Row {
             name,
             from,
             detail,
+            room,
             badge,
         }
     }
@@ -98,7 +108,12 @@ impl Row {
         say(&self.heading, heading);
     }
 
-    pub fn show(&self, entry: &Entry, face: &Face, mixed: bool, icons: &Icons) {
+    pub fn show(&self, entry: &Entry, face: &Face, shows: Shows, icons: &Icons) {
+        let Shows {
+            mixed,
+            owned,
+            pictured,
+        } = shows;
         let note = matches!(entry, Entry::Note { .. });
         say(&self.note, if note { &face.name } else { "" });
         self.line.set_visible(!note);
@@ -112,7 +127,9 @@ impl Row {
         self.name.set_text(&face.name);
         say(&self.from, if mixed { &face.from } else { "" });
         say(&self.detail, &face.detail);
-        say(&self.badge, &face.badge);
+        let owned = owned && !face.room.is_empty();
+        say(&self.room, if owned { &face.room } else { "" });
+        say(&self.badge, if owned { "" } else { &face.badge });
         self.mark.widget().set_visible(face.status.is_some());
         if let Some(status) = face.status {
             self.mark.set(status);
@@ -127,11 +144,11 @@ impl Row {
             true => self.line.add_css_class("critical"),
             false => self.line.remove_css_class("critical"),
         }
-        self.icon.image.set_visible(item.is_some());
+        self.icon.image.set_visible(item.is_some() && pictured);
         if let Some(parent) = self.check.parent() {
             parent.set_visible(item.is_some());
         }
-        if let Some(item) = item {
+        if let Some(item) = item.filter(|_| pictured) {
             self.icon.show(item, icons);
         }
     }

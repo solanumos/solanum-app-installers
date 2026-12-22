@@ -5,13 +5,14 @@ use std::rc::Rc;
 use software_core::change::{Act, Kind};
 use software_core::desk::{Aim, Desk};
 use software_core::items::{Entry, near, retire, step};
+use software_core::pages::Page;
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::gtk::{self, gdk, glib};
 use solanum_common::words::t;
 
 use crate::icons::Icons;
 use crate::lines::Lines;
-use crate::row::Row;
+use crate::row::{Row, Shows};
 
 const FAR: isize = 10;
 
@@ -161,7 +162,13 @@ impl List {
         row.check.set_active(marked.is_some());
         row.head(heading);
         let pick = matches!(entry, Entry::Item(found) if found.key.kind == Kind::App);
-        row.show(entry, &face, pick || self.mixed.get(), &self.icons);
+        let owned = self.mixed.get();
+        let shows = Shows {
+            mixed: pick || owned,
+            owned,
+            pictured: self.desk.borrow().page != Page::Packages,
+        };
+        row.show(entry, &face, shows, &self.icons);
         let chosen = entry.chosen();
         item.set_selectable(chosen);
         item.set_activatable(chosen);

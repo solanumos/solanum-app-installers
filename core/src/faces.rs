@@ -12,6 +12,7 @@ pub struct Face {
     pub from: String,
     pub detail: String,
     pub badge: String,
+    pub room: String,
     pub status: Option<Status>,
 }
 
@@ -27,6 +28,7 @@ fn plain(name: &str, detail: &str, badge: &str) -> Face {
 fn item(item: &Item, marked: Option<Act>) -> Face {
     Face {
         from: item.from.clone(),
+        room: item.room(),
         ..plain(&item.name, &item.detail, &item.badge(marked))
     }
 }

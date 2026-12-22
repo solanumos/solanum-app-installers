@@ -1,6 +1,7 @@
 use ratatui::text::{Line, Span};
 use software_core::desk::{Aim, Desk};
 use software_core::items::{Entry, near, retire, step};
+use software_core::pages::Page;
 use solanum_common::status::Status;
 use solanum_common::words::t;
 
@@ -39,11 +40,12 @@ impl Row {
             _ => String::new(),
         };
         let fails = face.status == Some(Status::Fail);
+        let owned = desk.on(Page::Installed) && marked.is_none() && !face.room.is_empty();
         Row {
             mark,
             name: face.name,
             detail: if fails { String::new() } else { face.detail },
-            badge: face.badge,
+            badge: if owned { face.room } else { face.badge },
             fails,
         }
     }

@@ -126,14 +126,20 @@ impl Item {
     }
 
     pub fn badge(&self, marked: Option<Act>) -> String {
-        match (marked, self.size) {
-            (Some(Act::Install), _) => t("Will install", &[]),
-            (Some(Act::Remove), _) => t("Will remove", &[]),
-            _ if self.half => t("Half set up", &[]),
-            _ if !self.newer.is_empty() => t("%s is ready", &[&self.newer]),
-            _ if !self.installed => String::new(),
-            (None, 0) => t("Installed", &[]),
-            (None, bytes) => size(bytes),
+        match marked {
+            Some(Act::Install) => t("Will install", &[]),
+            Some(Act::Remove) => t("Will remove", &[]),
+            _ if self.half => format!("▒ {}", t("Half set up", &[])),
+            _ if !self.newer.is_empty() => format!("▒ {}", t("Update ready", &[])),
+            _ if self.installed => format!("■ {}", t("Installed", &[])),
+            _ => String::new(),
+        }
+    }
+
+    pub fn room(&self) -> String {
+        match (self.installed, self.size) {
+            (true, bytes) if bytes > 0 => size(bytes),
+            _ => String::new(),
         }
     }
 
