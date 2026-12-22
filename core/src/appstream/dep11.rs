@@ -108,12 +108,24 @@ fn catalogues(folder: &str, marked: &str) -> Vec<PathBuf> {
     found
 }
 
-pub(super) fn files() -> Vec<PathBuf> {
+fn files() -> Vec<PathBuf> {
     let mut seen = HashSet::new();
     let mut found = catalogues(LISTS, "_dep11_Components-");
     found.extend(FOLDERS.iter().flat_map(|folder| catalogues(folder, "")));
     found.retain(|path| fs::canonicalize(path).is_ok_and(|real| seen.insert(real)));
     found
+}
+
+fn within(folder: PathBuf) -> impl Iterator<Item = PathBuf> {
+    let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+    entries.map(|entry| entry.path())
+}
+
+pub(super) fn sources() -> Vec<PathBuf> {
+    let origins = ICONS.iter().flat_map(|root| within(root.into()));
+    let mut icons: Vec<PathBuf> = origins.flat_map(within).collect();
+    icons.sort();
+    files().into_iter().chain(icons).collect()
 }
 
 impl From {

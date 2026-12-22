@@ -60,7 +60,7 @@ fn kept(name: &str, sources: &[PathBuf], fresh: impl Fn() -> Vec<Described>) -> 
 }
 
 pub fn debian() -> Vec<Described> {
-    kept("debian.json", &super::dep11::files(), super::dep11::read)
+    kept("debian.json", &super::dep11::sources(), super::dep11::read)
 }
 
 pub fn flathub() -> Vec<Described> {
