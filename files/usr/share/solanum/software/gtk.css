@@ -43,7 +43,7 @@ listview.rows box.line.did {
 }
 
 listview.rows label.label,
-box.queue label.label {
+box.job label.label {
   font-weight: 600;
 }
 
@@ -101,8 +101,38 @@ label.address {
   text-decoration: underline;
 }
 
-box.queue {
-  padding: 8px 32px 16px;
+box.job {
+  margin: 8px 16px 0;
+  background-color: var(--raise);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+box.job > box.head {
+  min-height: 28px;
+  padding: 4px 16px;
+}
+
+box.job > progressbar > trough {
+  min-height: 4px;
+  margin: 0 1px;
+  background-color: var(--line);
+  box-shadow: none;
+}
+
+box.job > progressbar > trough > progress {
+  min-height: 4px;
+}
+
+box.job > box.output {
+  padding: 8px 16px;
+}
+
+box.job.still > box.output {
+  box-shadow: inset 0 1px 0 0 var(--line);
+}
+
+box.job label.soft {
+  color: var(--soft);
 }
 
 box.form {

@@ -104,10 +104,18 @@ impl Window {
 
     fn worked(&self) {
         let desk = self.desk.borrow();
-        self.running.show(desk.job.as_ref());
+        let stops = desk.job.iter().any(|job| !job.over() && !job.stopping);
+        let lost = !stops && self.running.stop.has_focus();
+        if lost {
+            gtk::prelude::GtkWindowExt::set_focus(&self.window, gtk::Widget::NONE);
+        }
+        desk.job.iter().for_each(|job| self.running.show(job));
         self.frame.word(Page::Running, &desk.word());
         drop(desk);
         self.arrange();
+        if lost {
+            self.enter();
+        }
     }
 
     pub fn add_site(self: &Rc<Self>, wanted: Option<Wanted>) {

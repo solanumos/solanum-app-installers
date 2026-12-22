@@ -46,6 +46,7 @@ pub struct Job {
     pub stopping: bool,
     pub failed: bool,
     pub ending: Option<Ending>,
+    quiet: bool,
 }
 
 fn settle(steps: &mut [Step], status: Status) {
@@ -117,6 +118,22 @@ impl Job {
         self.current().map(|piece| piece.change.to_string())
     }
 
+    pub fn command(&self) -> Option<String> {
+        match self.pieces.as_slice() {
+            [] => None,
+            [only] => Some(only.change.command()),
+            all => {
+                let changes = all.iter().map(|piece| piece.change.to_string());
+                let changes: Vec<String> = changes.collect();
+                Some(format!("solanum-software queue {}", changes.join(" ")))
+            }
+        }
+    }
+
+    pub fn whole(&self) -> u64 {
+        self.done.min(self.total) * WHOLE / self.total.max(1)
+    }
+
     pub fn percent(&self) -> u64 {
         let before = self.at.unwrap_or(0) as u64 * WHOLE;
         self.done.saturating_sub(before).min(WHOLE)
@@ -168,6 +185,18 @@ impl Job {
             None if self.started => t("Starting", &[]),
             None => t("Waiting for an administrator's password", &[]),
         }
+    }
+
+    pub fn told(&self, count: usize) -> Vec<String> {
+        let mut lines = self.last(count);
+        let doing = self.doing();
+        let works = !self.over() && !self.pieces.is_empty();
+        let logged = lines.last().is_some_and(|line| line.starts_with(&doing));
+        if works && !logged && (self.quiet || lines.is_empty()) {
+            lines.push(&doing);
+            lines.drain(..lines.len().saturating_sub(count));
+        }
+        lines.into_iter().map(str::to_string).collect()
     }
 
     pub fn last(&self, count: usize) -> Vec<&str> {
@@ -240,6 +269,7 @@ impl Job {
         self.log.extend(text.lines().map(str::to_string));
         let extra = self.log.len().saturating_sub(KEPT);
         self.log.drain(..extra);
+        self.quiet = false;
     }
 
     fn note(&mut self, text: &str) {
@@ -263,7 +293,11 @@ impl Job {
                     self.pieces[at].status = Status::Running;
                 }
             }
-            Kind::Busy => self.step(Status::Pass, Status::Running, text),
+            Kind::Busy => {
+                self.saying.clear();
+                self.quiet = true;
+                self.step(Status::Pass, Status::Running, text);
+            }
             Kind::Done => self.step(Status::Pass, Status::Pass, ""),
             Kind::Ok => self.step(Status::Pass, Status::Pass, text),
             Kind::Warn => self.step(Status::Warn, Status::Warn, text),

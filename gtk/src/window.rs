@@ -93,7 +93,6 @@ impl Window {
         self.frame.foot.append(&self.notice.root);
         self.frame.foot.append(&self.tray.root);
         self.window.set_child(Some(&self.frame.root));
-        self.running.show(None);
         self.tray.show(&[]);
         self.frame.select(Some(Page::Apps));
         self.arrange();
@@ -397,6 +396,9 @@ impl Window {
             }
             _ if self.frame.typing() => vec![("Down", t("results", &[]))],
             _ if self.list.held() => keys::hints(entry.as_ref(), marked),
+            _ if focus.as_ref().is_some_and(|focus| focus.is::<gtk::Label>()) => {
+                vec![("Ctrl C", t("copy", &[]))]
+            }
             _ if focus.is_some() => vec![("Enter", t("press", &[]))],
             _ => Vec::new(),
         };

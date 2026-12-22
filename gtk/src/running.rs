@@ -1,3 +1,5 @@
+use std::cell::Cell;
+
 use software_core::job::Job;
 use solanum_common::look::Mark;
 use solanum_common::look::gtk;
@@ -8,22 +10,27 @@ use solanum_common::words::t;
 use crate::row::{caption, say};
 
 const SHOWN: usize = 8;
+const PROMPT: &str = "$";
 
 pub struct Running {
     pub root: gtk::Box,
     pub stop: gtk::Button,
     mark: Mark,
     title: gtk::Label,
-    queue: gtk::ProgressBar,
-    saying: gtk::Label,
-    change: gtk::ProgressBar,
-    output: gtk::Label,
+    percent: gtk::Label,
+    bar: gtk::ProgressBar,
+    log: gtk::Label,
+    last: gtk::Label,
+    again: gtk::Box,
+    command: gtk::Label,
+    output: gtk::Box,
+    working: Cell<bool>,
 }
 
-fn bar(label: &str) -> gtk::ProgressBar {
-    let bar = gtk::ProgressBar::builder().show_text(true).build();
-    bar.update_property(&[gtk::accessible::Property::Label(label)]);
-    bar
+fn line(text: &str) -> gtk::Label {
+    let line = caption(text, "code");
+    line.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    line
 }
 
 impl Running {
@@ -32,62 +39,91 @@ impl Running {
         mark.widget().set_valign(gtk::Align::Center);
         let title = caption("", "label");
         title.set_wrap(true);
+        title.set_wrap_mode(gtk::pango::WrapMode::WordChar);
         title.set_hexpand(true);
+        let percent = caption("", "detail");
         let stop = gtk::Button::with_label(&t("Stop", &[]));
+        stop.add_css_class("name");
         stop.set_valign(gtk::Align::Center);
         let head = gtk::Box::new(gtk::Orientation::Horizontal, 16);
+        head.add_css_class("head");
         head.append(mark.widget());
         head.append(&title);
+        head.append(&percent);
         head.append(&stop);
-        let (queue, change) = (bar(&t("The queue", &[])), bar(&t("This change", &[])));
-        let saying = caption("", "help");
-        saying.set_ellipsize(gtk::pango::EllipsizeMode::End);
-        let output = caption("", "code");
+        let bar = gtk::ProgressBar::new();
+        bar.update_property(&[gtk::accessible::Property::Label(&t("Progress", &[]))]);
+        let (log, last, prompt) = (line(""), line(""), line(PROMPT));
+        log.add_css_class("soft");
+        prompt.add_css_class("soft");
+        prompt.set_valign(gtk::Align::Start);
+        let command = caption("", "code");
+        command.set_selectable(true);
+        command.set_wrap(true);
+        command.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+        command.set_hexpand(true);
+        let again = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        again.append(&prompt);
+        again.append(&command);
+        let output = gtk::Box::new(gtk::Orientation::Vertical, 0);
         output.add_css_class("output");
-        output.set_ellipsize(gtk::pango::EllipsizeMode::End);
-        let root = gtk::Box::new(gtk::Orientation::Vertical, 8);
-        root.add_css_class("queue");
-        let parts: [&gtk::Widget; 5] = [
-            head.upcast_ref(),
-            queue.upcast_ref(),
-            saying.upcast_ref(),
-            change.upcast_ref(),
-            output.upcast_ref(),
-        ];
-        parts.into_iter().for_each(|part| root.append(part));
+        output.append(&log);
+        output.append(&last);
+        output.append(&again);
+        let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        root.add_css_class("job");
+        root.append(&head);
+        root.append(&bar);
+        root.append(&output);
         Running {
             root,
             stop,
             mark,
             title,
-            queue,
-            saying,
-            change,
+            percent,
+            bar,
+            log,
+            last,
+            again,
+            command,
             output,
+            working: Cell::new(false),
         }
     }
 
-    fn bars(&self, job: &Job) {
-        let count = job.pieces.len();
-        let whole = job.total.max(1);
-        self.queue
-            .set_fraction(job.done.min(whole) as f64 / whole as f64);
-        self.queue.set_text(Some(&job.turn()));
-        let percent = job.percent();
-        self.change.set_fraction(percent as f64 / 100.0);
-        self.change.set_text(Some(&format!("{percent}%")));
-        let going = job.started && !job.over();
-        self.queue.set_visible(going && count > 1);
-        self.change.set_visible(going && count > 0);
+    fn progress(&self, job: &Job) {
+        let going = !job.over() && !job.pieces.is_empty();
+        let whole = job.whole();
+        self.bar.set_fraction(whole as f64 / 100.0);
+        let percent = if going {
+            format!("{whole}%")
+        } else {
+            String::new()
+        };
+        say(&self.percent, &percent);
+        self.bar.set_visible(going);
+        match going {
+            true => self.root.remove_css_class("still"),
+            false => self.root.add_css_class("still"),
+        }
     }
 
-    pub fn show(&self, job: Option<&Job>) {
-        self.root.set_visible(job.is_some());
-        let Some(job) = job else {
-            return;
-        };
+    fn say(&self, job: &Job) {
+        let mut lines = job.told(SHOWN);
+        let last = lines.pop().unwrap_or_default();
+        say(&self.log, &lines.join("\n"));
+        say(&self.last, &last);
+        let command = job.command().filter(|_| job.over());
+        self.again.set_visible(command.is_some());
+        self.output
+            .set_visible(command.is_some() || !last.is_empty());
+        self.command.set_text(&command.unwrap_or_default());
+    }
+
+    pub fn show(&self, job: &Job) {
         let (status, title) = match job.over() {
             true => job.summary(),
+            false if job.pieces.is_empty() => (Status::Running, job.doing()),
             false => (Status::Running, job.title()),
         };
         self.mark.set(status);
@@ -97,13 +133,11 @@ impl Running {
         self.stop.set_label(&t(stop, &[]));
         self.stop.set_sensitive(!waits);
         self.stop.set_visible(!job.over());
-        self.bars(job);
-        let saying = if job.over() {
-            String::new()
-        } else {
-            job.doing()
-        };
-        say(&self.saying, &saying);
-        say(&self.output, &job.last(SHOWN).join("\n"));
+        self.progress(job);
+        self.say(job);
+        if self.working.replace(!job.over()) && job.over() && self.root.is_mapped() {
+            let how = gtk::AccessibleAnnouncementPriority::High;
+            self.root.announce(&title, how);
+        }
     }
 }
