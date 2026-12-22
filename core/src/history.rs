@@ -130,7 +130,7 @@ pub fn entries(job: Option<&Job>, waiting: &[Named], past: &[Past]) -> Vec<Entry
             entries.extend(did.into_iter().map(Entry::Did));
         }
     };
-    if let Some(job) = job.filter(|job| !job.over()) {
+    if let Some(job) = job.filter(|job| !job.over() && job.pieces.len() > 1) {
         let now = job.pieces.iter().map(|piece| Did::of(piece, false));
         part(&t("Now", &[]), now.collect());
     }
@@ -139,8 +139,10 @@ pub fn entries(job: Option<&Job>, waiting: &[Named], past: &[Past]) -> Vec<Entry
         part(&past.stamp(), past.did.clone());
     }
     if entries.is_empty() {
-        let none = "Nothing has run yet. The changes you run show here, one after another";
-        entries.push(Entry::note(&t(none, &[])));
+        let none = "Nothing has run yet. What you install and remove shows here, newest first";
+        if job.is_none_or(Job::over) {
+            entries.push(Entry::note(&t(none, &[])));
+        }
     }
     entries
 }
