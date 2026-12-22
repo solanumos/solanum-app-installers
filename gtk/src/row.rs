@@ -6,7 +6,7 @@ use solanum_common::look::gtk::pango::EllipsizeMode;
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::status::Status;
 
-use crate::icons::{Icon, Icons};
+use crate::icons::{Icons, Picture};
 
 const SIZE: i32 = 32;
 
@@ -24,7 +24,7 @@ pub struct Row {
     note: gtk::Label,
     line: gtk::Box,
     mark: Mark,
-    icon: Icon,
+    picture: Picture,
     name: gtk::Label,
     from: gtk::Label,
     detail: gtk::Label,
@@ -66,7 +66,7 @@ impl Row {
             .build();
         let mark = Mark::new(Status::NotRun);
         mark.widget().set_valign(gtk::Align::Center);
-        let icon = Icon::new(SIZE);
+        let picture = Picture::or_letter(SIZE);
         let (name, from) = (one_line("label"), caption("", "word"));
         from.add_css_class("whose");
         let detail = one_line("help");
@@ -92,7 +92,7 @@ impl Row {
         boxed.append(&check);
         line.append(&boxed);
         line.append(mark.widget());
-        line.append(&icon.image);
+        line.append(&picture.root);
         line.append(&text);
         line.append(&room);
         line.append(&end);
@@ -106,7 +106,7 @@ impl Row {
             note,
             line,
             mark,
-            icon,
+            picture,
             name,
             from,
             detail,
@@ -169,12 +169,12 @@ impl Row {
             true => self.line.add_css_class("critical"),
             false => self.line.remove_css_class("critical"),
         }
-        self.icon.image.set_visible(item.is_some() && pictured);
+        self.picture.root.set_visible(item.is_some() && pictured);
         if let Some(parent) = self.check.parent() {
             parent.set_visible(item.is_some());
         }
         if let Some(item) = item.filter(|_| pictured) {
-            self.icon.show(item, icons);
+            self.picture.show(item, icons);
         }
     }
 }

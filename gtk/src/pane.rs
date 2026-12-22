@@ -8,7 +8,7 @@ use solanum_common::log;
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::gtk::{self, gio};
 
-use crate::icons::{Icon, Icons};
+use crate::icons::{Icons, Picture};
 use crate::row::{caption, say};
 use crate::shot::Shot;
 
@@ -18,7 +18,7 @@ const BIG: i32 = 56;
 pub struct Pane {
     pub root: gtk::ScrolledWindow,
     pub shot: Rc<Shot>,
-    icon: Icon,
+    picture: Picture,
     icons: Icons,
     name: gtk::Label,
     detail: gtk::Label,
@@ -53,12 +53,12 @@ fn open(address: &str) {
     });
 }
 
-fn head(icon: &gtk::Image, words: [&gtk::Label; 2]) -> gtk::Box {
+fn head(picture: &gtk::Box, words: [&gtk::Label; 2]) -> gtk::Box {
     let names = gtk::Box::new(gtk::Orientation::Vertical, 4);
     names.set_valign(gtk::Align::Center);
     words.into_iter().for_each(|label| names.append(label));
     let head = gtk::Box::new(gtk::Orientation::Horizontal, 16);
-    head.append(icon);
+    head.append(picture);
     head.append(&names);
     head
 }
@@ -75,9 +75,9 @@ fn home(address: &gtk::Label) -> gtk::Button {
 
 impl Pane {
     pub fn new(icons: Icons) -> Pane {
-        let icon = Icon::new(BIG);
+        let picture = Picture::new(BIG);
         let (name, detail) = (wrapped("title"), wrapped("help"));
-        let head = head(&icon.image, [&name, &detail]);
+        let head = head(&picture.root, [&name, &detail]);
         let buttons = gtk::Box::new(gtk::Orientation::Vertical, 8);
         buttons.set_halign(gtk::Align::Start);
         let (facts, maker) = (wrapped("help"), wrapped("help"));
@@ -111,7 +111,7 @@ impl Pane {
         Pane {
             root,
             shot,
-            icon,
+            picture,
             icons,
             name,
             detail,
@@ -144,9 +144,9 @@ impl Pane {
             Some(Entry::Item(item)) => Some(item),
             _ => None,
         };
-        self.icon.image.set_visible(item.is_some());
-        if let Some(item) = item {
-            self.icon.show(item, &self.icons);
+        match item {
+            Some(item) => self.picture.show(item, &self.icons),
+            None => self.picture.root.set_visible(false),
         }
         let face = entry.map(|entry| entry.face(marked)).unwrap_or_default();
         self.name.set_text(&face.name);

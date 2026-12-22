@@ -29,6 +29,11 @@ box.queue label.label {
   font-weight: 600;
 }
 
+label.letter {
+  font-size: 22px;
+  box-shadow: inset 0 0 0 1px var(--soft);
+}
+
 listview.rows > row:selected box.line {
   box-shadow: inset 0 0 0 1px var(--fg-2);
 }

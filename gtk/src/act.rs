@@ -23,7 +23,7 @@ impl Window {
 
     pub fn shows(self: &Rc<Self>, shows: Shows) {
         match shows {
-            Shows::Rows(entries) => self.fill(entries),
+            Shows::Rows(entries) => self.found(entries),
             Shows::Load => self.load(),
             Shows::Page(page) => {
                 self.show(page);
@@ -75,7 +75,7 @@ impl Window {
         let window = Rc::downgrade(self);
         self.icons.read(move || {
             if let Some(window) = window.upgrade() {
-                window.list.redraw();
+                window.pictured();
             }
         });
     }

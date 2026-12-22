@@ -37,6 +37,7 @@ pub struct List {
     rows: RefCell<HashMap<gtk::ListItem, Rc<Row>>>,
     desk: Rc<RefCell<Desk>>,
     mixed: Cell<bool>,
+    pictured: Cell<bool>,
     icons: Icons,
     quiet: Cell<bool>,
     heard: RefCell<Option<Heard>>,
@@ -97,6 +98,7 @@ impl List {
             rows: RefCell::default(),
             desk,
             mixed: Cell::new(false),
+            pictured: Cell::new(false),
             icons,
             quiet: Cell::new(false),
             heard: RefCell::default(),
@@ -167,7 +169,7 @@ impl List {
         let shows = Shows {
             mixed: pick || owned,
             owned,
-            pictured: self.desk.borrow().page != Page::Packages,
+            pictured: self.pictured.get(),
         };
         row.show(entry, &face, shows, &self.icons);
         let chosen = entry.chosen();
@@ -176,6 +178,16 @@ impl List {
         item.set_focusable(chosen);
         item.set_accessible_label(&face.name);
         item.set_accessible_description(&described(heading, entry, marked));
+    }
+
+    fn picture(&self, entries: &[Entry]) {
+        let whole = self.desk.borrow().page != Page::Packages;
+        self.pictured.set(whole && self.icons.enough(entries));
+    }
+
+    pub fn repicture(&self) {
+        self.picture(&self.entries.borrow());
+        self.redraw();
     }
 
     pub fn redraw(&self) {
@@ -291,6 +303,7 @@ impl List {
             old.len() == entries.len() && pairs.all(|(old, new)| old.same(new))
         };
         self.mixed.set(mixed);
+        self.picture(&entries);
         let count = entries.len();
         let at = entries
             .iter()

@@ -4,7 +4,7 @@ use serde::Serialize;
 use solanum_common::words::t;
 
 use crate::appstream::Described;
-use crate::change::{Act, Change, Key};
+use crate::change::{Act, Change, Key, Kind};
 use crate::databases::Listed;
 use crate::engine::{Engine, Ports};
 use crate::history::Did;
@@ -95,6 +95,11 @@ pub fn retire(entries: Vec<Entry>) {
 }
 
 impl Item {
+    pub fn app(&self) -> bool {
+        let described = !(self.icon.is_empty() && self.stock.is_empty());
+        described || self.key.kind != Kind::Package
+    }
+
     pub fn acts(&self) -> &'static [Act] {
         match (self.installed, self.half || !self.newer.is_empty()) {
             (false, _) => &[Act::Install],

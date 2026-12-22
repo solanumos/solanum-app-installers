@@ -36,6 +36,7 @@ pub struct Window {
     pub tray: Tray,
     pub desk: Rc<RefCell<Desk>>,
     entering: Cell<bool>,
+    waiting: RefCell<Option<Vec<Entry>>>,
     middle: gtk::Box,
 }
 
@@ -68,6 +69,7 @@ impl Window {
             tray: Tray::new(),
             desk,
             entering: Cell::new(true),
+            waiting: RefCell::default(),
             middle: gtk::Box::new(gtk::Orientation::Horizontal, 0),
         });
         window.lay_out();
@@ -330,7 +332,22 @@ impl Window {
         }
     }
 
-    pub fn fill(self: &Rc<Self>, entries: Vec<Entry>) {
+    pub fn found(self: &Rc<Self>, entries: Vec<Entry>) {
+        let apps = entries.iter().any(|entry| matches!(entry, Entry::Item(_)));
+        match self.icons.known() || !apps {
+            true => self.fill(entries),
+            false => drop(self.waiting.replace(Some(entries))),
+        }
+    }
+
+    pub fn pictured(self: &Rc<Self>) {
+        match self.waiting.take() {
+            Some(entries) => self.fill(entries),
+            None => self.list.repicture(),
+        }
+    }
+
+    fn fill(self: &Rc<Self>, entries: Vec<Entry>) {
         let current = self.list.current();
         let (page, searching, aim) = {
             let desk = &mut *self.desk.borrow_mut();
