@@ -53,7 +53,7 @@ pub fn database(act: &str, name: &str, options: Options) -> Done {
             t(kept, &[&title])
         }),
         "remove" => {
-            let question = t("This deletes %s's data too. Go ahead?", &[&title]);
+            let question = t("Go ahead? This deletes %s's data too", &[&title]);
             if !options.yes && !terminal::agreed(&question) {
                 return Err(terminal::left());
             }

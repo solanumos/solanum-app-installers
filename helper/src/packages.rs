@@ -168,7 +168,7 @@ fn checked(work: &Work, run: &Run) -> Result<(), Trouble> {
     if more.is_empty() {
         return Ok(());
     }
-    if !agreed(&t("This also removes %s. Go ahead?", &[&listed(&more)])) {
+    if !agreed(&t("Go ahead? This also removes %s", &[&listed(&more)])) {
         return Err(Trouble::Stopped);
     }
     work.agree(more);
