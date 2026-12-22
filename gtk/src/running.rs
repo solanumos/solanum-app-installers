@@ -75,7 +75,7 @@ impl Running {
         self.queue.set_text(Some(&job.turn()));
         let percent = job.percent();
         self.change.set_fraction(percent as f64 / 100.0);
-        self.change.set_text(Some(&format!("{percent} %")));
+        self.change.set_text(Some(&format!("{percent}%")));
         let going = job.started && !job.over();
         self.queue.set_visible(going && count > 1);
         self.change.set_visible(going && count > 0);
