@@ -223,6 +223,10 @@ box.form {
   padding: 24px 32px;
 }
 
+window.dialog > box.asks {
+  min-width: 264pt;
+}
+
 box.tray,
 box.notice {
   padding: 8px 32px;

@@ -10,8 +10,6 @@ use solanum_common::words::t;
 
 use crate::row::caption;
 
-const WIDE: i32 = 56;
-
 type Done = Rc<RefCell<Option<Box<dyn FnOnce(bool)>>>>;
 
 fn answered(done: &Done, window: &gtk::Window, agreed: bool) {
@@ -39,8 +37,7 @@ fn words(text: &str, class: &str) -> gtk::Label {
     let label = caption(text, class);
     label.set_wrap(true);
     label.set_wrap_mode(gtk::pango::WrapMode::WordChar);
-    label.set_width_chars(WIDE);
-    label.set_max_width_chars(WIDE);
+    label.set_max_width_chars(1);
     label
 }
 
@@ -67,12 +64,18 @@ pub fn agree(
             agreed(then);
         }
     }))));
-    let column = gtk::Box::new(gtk::Orientation::Vertical, 16);
-    column.append(&words(&question.text, "question"));
-    for line in &question.lines {
-        column.append(&words(line, "line"));
+    let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    column.add_css_class("asks");
+    let end = question.text.find("? ").map(|at| at + 1);
+    let (asks, rest) = question.text.split_at(end.unwrap_or(question.text.len()));
+    column.append(&words(asks, "question"));
+    let rest = Some(rest.trim()).filter(|rest| !rest.is_empty());
+    let lines = question.lines.iter().map(String::as_str);
+    for line in rest.into_iter().chain(lines) {
+        column.append(&words(line, "rest"));
     }
-    let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 16);
+    buttons.add_css_class("buttons");
     buttons.set_halign(gtk::Align::End);
     let back = button(&t("Go back", &[]), &done, &window, false);
     buttons.append(&back);
