@@ -28,6 +28,7 @@ impl Notice {
         mark.widget().set_valign(gtk::Align::Center);
         let words = caption("", "said");
         words.set_wrap(true);
+        words.set_wrap_mode(gtk::pango::WrapMode::WordChar);
         words.set_hexpand(true);
         root.append(mark.widget());
         root.append(&words);

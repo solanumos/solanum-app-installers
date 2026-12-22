@@ -3,7 +3,7 @@ use software_core::history::Did;
 use software_core::items::Entry;
 use solanum_common::look::Mark;
 use solanum_common::look::gtk;
-use solanum_common::look::gtk::pango::EllipsizeMode;
+use solanum_common::look::gtk::pango::{EllipsizeMode, WrapMode};
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::status::Status;
 use solanum_common::words::t;
@@ -11,13 +11,16 @@ use solanum_common::words::t;
 use crate::icons::{Icons, Picture};
 
 const SIZE: i32 = 32;
-const LINES: i32 = 6;
+const LINES: i32 = 20;
+const GAP: i32 = 16;
+const EDGES: i32 = 64;
 
 #[derive(Clone, Copy)]
 pub struct Shows {
     pub mixed: bool,
     pub owned: bool,
     pub pictured: bool,
+    pub room: Option<i32>,
 }
 
 pub struct Row {
@@ -28,6 +31,8 @@ pub struct Row {
     line: gtk::Box,
     mark: Mark,
     picture: Picture,
+    text: gtk::Box,
+    title: gtk::Box,
     name: gtk::Label,
     from: gtk::Label,
     detail: gtk::Label,
@@ -46,7 +51,26 @@ pub fn caption(text: &str, class: &str) -> gtk::Label {
 fn one_line(class: &str) -> gtk::Label {
     let label = caption("", class);
     label.set_ellipsize(EllipsizeMode::End);
+    label.set_wrap_mode(WrapMode::WordChar);
     label
+}
+
+fn wide(widget: &gtk::Widget) -> i32 {
+    widget.measure(gtk::Orientation::Horizontal, -1).1
+}
+
+fn parts(of: &gtk::Box) -> impl Iterator<Item = gtk::Widget> {
+    std::iter::successors(of.first_child(), |part| part.next_sibling())
+}
+
+pub fn stack(row: &gtk::Box, gap: i32, room: Option<i32>) {
+    let needs = || parts(row).map(|part| wide(&part) + gap).sum::<i32>() - gap;
+    let (way, gap) = match room.is_some_and(|room| needs() > room) {
+        true => (gtk::Orientation::Vertical, gap / 2),
+        false => (gtk::Orientation::Horizontal, gap),
+    };
+    row.set_orientation(way);
+    row.set_spacing(gap);
 }
 
 pub fn say(label: &gtk::Label, text: &str) {
@@ -59,7 +83,7 @@ impl Row {
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let (heading, note) = (caption("", "heading"), caption("", "help"));
         note.set_wrap(true);
-        let line = gtk::Box::new(gtk::Orientation::Horizontal, 16);
+        let line = gtk::Box::new(gtk::Orientation::Horizontal, GAP);
         line.add_css_class("line");
         let check = gtk::CheckButton::builder()
             .focusable(false)
@@ -84,6 +108,7 @@ impl Row {
         let again = gtk::Button::builder()
             .label(t("Try again", &[]))
             .focusable(false)
+            .halign(gtk::Align::Start)
             .valign(gtk::Align::Center)
             .build();
         again.add_css_class("name");
@@ -108,6 +133,8 @@ impl Row {
             line,
             mark,
             picture,
+            text,
+            title,
             name,
             from,
             detail,
@@ -121,11 +148,40 @@ impl Row {
         say(&self.heading, heading);
     }
 
+    fn fit(&self, room: Option<i32>, long: bool) {
+        let grows = long || room.is_some();
+        for label in [&self.name, &self.detail] {
+            label.set_wrap(grows);
+            label.set_lines(if grows { LINES } else { 1 });
+        }
+        let under = self.again.parent().as_ref() == Some(self.text.upcast_ref());
+        match (under, room.is_some()) {
+            (false, true) => {
+                self.line.remove(&self.again);
+                self.again.set_margin_top(4);
+                self.text.append(&self.again);
+            }
+            (true, false) => {
+                self.text.remove(&self.again);
+                self.again.set_margin_top(0);
+                self.line.insert_child_after(&self.again, Some(&self.text));
+            }
+            _ => {}
+        }
+        let own: &gtk::Widget = self.text.upcast_ref();
+        let left = room.map(|room| {
+            let others = parts(&self.line).filter(|part| part != own && part.get_visible());
+            room - EDGES - others.map(|part| wide(&part) + GAP).sum::<i32>()
+        });
+        stack(&self.title, 8, left);
+    }
+
     pub fn show(&self, entry: &Entry, face: &Face, shows: Shows, icons: &Icons) {
         let Shows {
             mixed,
             owned,
             pictured,
+            room,
         } = shows;
         let note = matches!(entry, Entry::Note { .. });
         say(&self.note, if note { &face.name } else { "" });
@@ -152,8 +208,6 @@ impl Row {
         if let Some(status) = face.status {
             self.mark.set(status);
         }
-        self.detail.set_wrap(did.is_some());
-        self.detail.set_lines(if did.is_some() { LINES } else { 1 });
         match did {
             Some(_) => self.line.add_css_class("did"),
             None => self.line.remove_css_class("did"),
@@ -165,5 +219,6 @@ impl Row {
         if let Some(item) = item.filter(|_| pictured) {
             self.picture.show(item, icons);
         }
+        self.fit(room, did.is_some());
     }
 }

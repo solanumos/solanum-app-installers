@@ -40,6 +40,7 @@ pub struct List {
     desk: Rc<RefCell<Desk>>,
     mixed: Cell<bool>,
     pictured: Cell<bool>,
+    room: Cell<Option<i32>>,
     icons: Icons,
     quiet: Cell<bool>,
     heard: RefCell<Option<Heard>>,
@@ -107,6 +108,7 @@ impl List {
             desk,
             mixed: Cell::new(false),
             pictured: Cell::new(false),
+            room: Cell::new(None),
             icons,
             quiet: Cell::new(false),
             heard: RefCell::default(),
@@ -194,6 +196,7 @@ impl List {
             mixed: pick || owned,
             owned,
             pictured: self.pictured.get(),
+            room: self.room.get(),
         };
         row.show(entry, &face, shows, &self.icons);
         let chosen = entry.chosen();
@@ -212,6 +215,12 @@ impl List {
     pub fn repicture(&self) {
         self.picture(&self.entries.borrow());
         self.redraw();
+    }
+
+    pub fn fit(&self, room: Option<i32>) {
+        if self.room.replace(room) != room {
+            self.redraw();
+        }
     }
 
     pub fn redraw(&self) {

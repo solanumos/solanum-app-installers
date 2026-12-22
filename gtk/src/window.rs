@@ -25,7 +25,7 @@ use crate::tray::Tray;
 
 const WIDE: i32 = 1180;
 const HIGH: i32 = 720;
-const ROOMY: i32 = SIDE + 424 + pane::WIDE;
+const COLUMN: i32 = 424;
 const FEW: usize = 2;
 
 pub struct Window {
@@ -77,7 +77,7 @@ impl Window {
             tray: Tray::new(),
             desk,
             entering: Cell::new(true),
-            least: Cell::new(ROOMY),
+            least: Cell::new(SIDE + COLUMN + pane::WIDE),
             roomy: Cell::new(true),
             looking: Cell::new(false),
             waiting: RefCell::default(),
@@ -126,23 +126,42 @@ impl Window {
         self.pane.whole(looking);
         let beside = listed && told && (roomy || looking);
         self.pane.root.set_visible(beside);
+        self.settle();
+    }
+
+    fn settle(&self) {
+        let across = gtk::Orientation::Horizontal;
+        let room = self.frame.root.width() - self.frame.side.width();
+        if room <= 0 {
+            return;
+        }
+        let beside = match self.looking.get() {
+            true => 0,
+            false => self.pane.root.measure(across, -1).0,
+        };
+        self.frame.fit(room - beside);
+        self.form.fit(room);
+        let narrow = Some(room).filter(|_| !self.roomy.get());
+        self.list.fit(narrow);
+        self.tray.fit(narrow);
     }
 
     fn fit(&self) {
+        let across = gtk::Orientation::Horizontal;
         if self.roomy.get() {
-            let across = gtk::Orientation::Horizontal;
             let column = self.frame.column.measure(across, -1).0;
-            self.least.set(ROOMY.max(SIDE + column + pane::WIDE));
-        }
-        let roomy = self.frame.root.width() >= self.least.get();
-        if self.roomy.replace(roomy) == roomy {
-            return;
+            let beside = self.pane.root.measure(across, -1).0;
+            let least = SIDE + column.max(COLUMN) + beside.max(pane::WIDE);
+            self.least.set(least);
         }
         let held = self.within(&self.pane.root);
+        let roomy = self.frame.root.width() >= self.least.get();
+        let turned = self.roomy.replace(roomy) != roomy;
         self.arrange();
-        match held && !roomy {
-            true => self.enter(),
-            false => self.hint(),
+        match turned {
+            true if held && !roomy => self.enter(),
+            true => self.hint(),
+            false => {}
         }
     }
 

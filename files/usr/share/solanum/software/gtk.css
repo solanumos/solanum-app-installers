@@ -32,6 +32,10 @@ dropdown.choice {
   margin: 24px 32px 0 0;
 }
 
+dropdown.choice.under {
+  margin: 0 32px 8px;
+}
+
 scrolledwindow.beside:not(.whole) {
   box-shadow: inset 1px 0 0 0 var(--line);
 }

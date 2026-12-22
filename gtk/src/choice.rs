@@ -30,6 +30,7 @@ impl Choice {
     pub fn new() -> Rc<Choice> {
         let root = gtk::DropDown::from_strings(&[]);
         root.add_css_class("choice");
+        root.set_halign(gtk::Align::Start);
         root.set_valign(gtk::Align::Start);
         root.set_visible(false);
         let choice = Rc::new(Choice {

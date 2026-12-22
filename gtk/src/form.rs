@@ -4,8 +4,9 @@ use solanum_common::look::gtk;
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::words::t;
 
-use crate::row::caption;
+use crate::row::{caption, stack};
 
+const EDGES: i32 = 64;
 const LEAST: i32 = 16;
 const WIDE: i32 = 56;
 const START: &str = "https://";
@@ -17,6 +18,7 @@ pub struct Form {
     icon: gtk::Entry,
     add: gtk::Button,
     back: gtk::Button,
+    buttons: gtk::Box,
 }
 
 pub struct Wanted {
@@ -66,7 +68,12 @@ impl Form {
             icon,
             add,
             back,
+            buttons,
         })
+    }
+
+    pub fn fit(&self, room: i32) {
+        stack(&self.buttons, 8, Some(room - EDGES));
     }
 
     fn wanted(&self) -> Wanted {

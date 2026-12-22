@@ -31,6 +31,7 @@ pub struct Frame {
     pub body: gtk::Box,
     pub foot: gtk::Box,
     pub choice: Rc<Choice>,
+    top: gtk::Box,
     search: gtk::SearchEntry,
     pages: gtk::ListBox,
     words: Vec<gtk::Label>,
@@ -99,12 +100,12 @@ impl Frame {
         names.append(&title);
         names.append(&help);
         let choice = Choice::new();
-        let head = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        head.append(&names);
-        head.append(&choice.root);
+        let top = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        top.append(&names);
+        top.append(&choice.root);
         let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
         column.set_hexpand(true);
-        column.append(&head);
+        column.append(&top);
         column.append(&body);
         let across = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         across.set_vexpand(true);
@@ -134,6 +135,7 @@ impl Frame {
             body,
             foot,
             choice,
+            top,
             search,
             pages,
             words: entries.map(|(_, word)| word).to_vec(),
@@ -247,6 +249,22 @@ impl Frame {
         self.quiet.set(true);
         self.pages.select_row(row.as_ref());
         self.quiet.set(false);
+    }
+
+    pub fn fit(&self, room: i32) {
+        let across = gtk::Orientation::Horizontal;
+        let (title, choice) = (&self.title, &self.choice.root);
+        let needs = title.measure(across, -1).1 + choice.measure(across, -1).1;
+        match needs > room {
+            true => {
+                self.top.set_orientation(gtk::Orientation::Vertical);
+                choice.add_css_class("under");
+            }
+            false => {
+                self.top.set_orientation(across);
+                choice.remove_css_class("under");
+            }
+        }
     }
 
     pub fn head(&self, title: &str, help: &str) {

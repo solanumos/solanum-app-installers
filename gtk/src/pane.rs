@@ -11,12 +11,11 @@ use solanum_common::look::gtk::{self, gio, glib};
 use solanum_common::words::t;
 
 use crate::icons::{Icons, Picture};
-use crate::row::{caption, say};
+use crate::row::{caption, say, stack};
 use crate::shot::Shot;
 
 pub const WIDE: i32 = 344;
 const ROOM: i32 = 288;
-const GAP: i32 = 8;
 const BIG: i32 = 56;
 
 pub struct Pane {
@@ -118,6 +117,7 @@ impl Home {
 impl Pane {
     pub fn new(icons: Icons) -> Pane {
         let picture = Picture::new(BIG);
+        picture.root.set_valign(gtk::Align::Start);
         let (name, detail) = (wrapped("title"), wrapped("help"));
         let names = gtk::Box::new(gtk::Orientation::Vertical, 4);
         names.append(&name);
@@ -135,7 +135,7 @@ impl Pane {
         said.append(&head);
         said.append(&facts);
         said.append(&maker);
-        let buttons = gtk::Box::new(gtk::Orientation::Horizontal, GAP);
+        let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         buttons.set_halign(gtk::Align::Start);
         let (about, holds) = (wrapped("about"), wrapped("help"));
         let command = wrapped("code");
@@ -243,16 +243,6 @@ impl Pane {
         self.shot.offer(&details.shots);
     }
 
-    fn line_up(&self, buttons: &[gtk::Button]) {
-        let wide = |button: &gtk::Button| button.measure(gtk::Orientation::Horizontal, -1).1;
-        let gaps = GAP * (buttons.len() as i32 - 1);
-        let fits = buttons.iter().map(wide).sum::<i32>() + gaps <= ROOM;
-        self.buttons.set_orientation(match fits {
-            true => gtk::Orientation::Horizontal,
-            false => gtk::Orientation::Vertical,
-        });
-    }
-
     pub fn offer(&self, actions: &[Action], pressed: impl Fn(usize) + Clone + 'static) -> bool {
         let labels: Vec<String> = actions.iter().map(|action| action.label.clone()).collect();
         if *self.offered.borrow() == labels {
@@ -263,7 +253,6 @@ impl Pane {
         while let Some(button) = self.buttons.first_child() {
             self.buttons.remove(&button);
         }
-        let mut buttons = Vec::new();
         for (at, action) in actions.iter().enumerate() {
             let button = gtk::Button::with_label(&action.label);
             if at == 0 && !action.does.removes() {
@@ -272,9 +261,8 @@ impl Pane {
             let pressed = pressed.clone();
             button.connect_clicked(move |_| pressed(at));
             self.buttons.append(&button);
-            buttons.push(button);
         }
-        self.line_up(&buttons);
+        stack(&self.buttons, 8, Some(ROOM));
         self.buttons.set_visible(!labels.is_empty());
         self.offered.replace(labels);
         let first = self.buttons.first_child().filter(|_| held);
