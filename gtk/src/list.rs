@@ -64,7 +64,7 @@ fn described(heading: &str, entry: &Entry, marked: Option<Act>) -> String {
     let face = entry.face(marked);
     let state = match entry {
         Entry::Item(item) if marked.is_none() => item.state(),
-        _ => face.badge,
+        _ => face.badge.trim_start_matches(['■', '□', ' ']).to_string(),
     };
     let said = [heading.to_string(), face.detail, face.from, state];
     let said: Vec<String> = said.into_iter().filter(|part| !part.is_empty()).collect();
