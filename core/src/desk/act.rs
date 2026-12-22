@@ -177,11 +177,12 @@ impl Desk {
             (Ok(preview), None) => preview,
         };
         let risk = preview.question();
+        let removes = changes.iter().any(|named| named.change.act == Act::Remove);
         let question = Question {
             text: format!("{}?", sum(&changes)),
             lines: preview.lines(),
             go: go(&changes),
-            risky: risk.is_some(),
+            risky: removes || risk.is_some(),
             then: Then::Run(changes, risk),
         };
         vec![Shows::Quiet, Shows::Ask(question)]
