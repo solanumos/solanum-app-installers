@@ -49,6 +49,10 @@ scrolledwindow.list > scrollbar {
   margin-left: -16px;
 }
 
+scrolledwindow.list > scrollbar:dir(rtl) {
+  margin: 0 -16px 0 0;
+}
+
 scrolledwindow.list > undershoot.bottom,
 overlay.beside > scrolledwindow > undershoot.bottom {
   box-shadow: none;
@@ -58,12 +62,20 @@ dropdown.choice {
   margin: 24px 32px 0 0;
 }
 
+dropdown.choice:dir(rtl) {
+  margin: 24px 0 0 32px;
+}
+
 dropdown.choice.under {
   margin: 0 32px 8px;
 }
 
 overlay.beside:not(.whole) {
   box-shadow: inset 1px 0 0 0 var(--line);
+}
+
+overlay.beside:not(.whole):dir(rtl) {
+  box-shadow: inset -1px 0 0 0 var(--line);
 }
 
 listview.rows {
@@ -135,12 +147,16 @@ listview.rows box.found {
   margin: 1px -16px 3px 0;
 }
 
-box.job box.found {
+listview.rows box.found:dir(rtl) {
+  margin: 1px 0 3px -16px;
+}
+
+box.job box.found:not(.going) {
   margin: 0 -16px 0 0;
 }
 
-box.job box.found.going {
-  margin-right: 0;
+box.job box.found:not(.going):dir(rtl) {
+  margin: 0 0 0 -16px;
 }
 
 listview.rows label.label,
@@ -175,8 +191,12 @@ box.pane {
   padding: 16px 32px 24px 24px;
 }
 
+box.pane:dir(rtl) {
+  padding: 16px 24px 24px 32px;
+}
+
 overlay.whole box.pane {
-  padding-left: 32px;
+  padding: 16px 32px 24px;
 }
 
 button.shot,

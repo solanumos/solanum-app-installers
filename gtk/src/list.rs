@@ -306,11 +306,20 @@ impl List {
             gdk::Key::End | gdk::Key::KP_End => self.step(isize::MAX),
             gdk::Key::space => self.hear(Pressed::Mark),
             gdk::Key::Delete | gdk::Key::KP_Delete => self.hear(Pressed::Remove),
-            gdk::Key::Left | gdk::Key::KP_Left => self.hear(Pressed::Turn(-1)),
-            gdk::Key::Right | gdk::Key::KP_Right => self.hear(Pressed::Turn(1)),
+            gdk::Key::Left | gdk::Key::KP_Left => self.turn(-1),
+            gdk::Key::Right | gdk::Key::KP_Right => self.turn(1),
             _ => return false,
         }
         true
+    }
+
+    pub fn mirrored(&self) -> bool {
+        self.view.direction() == gtk::TextDirection::Rtl
+    }
+
+    fn turn(&self, step: i32) {
+        let step = if self.mirrored() { -step } else { step };
+        self.hear(Pressed::Turn(step));
     }
 
     pub fn first(&self) -> Option<usize> {

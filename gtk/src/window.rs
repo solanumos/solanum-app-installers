@@ -536,7 +536,11 @@ impl Window {
             }
             true if told && !self.pane.root.is_visible() => {
                 pairs.truncate(FEW);
-                pairs.push(("Right", t("more", &[])));
+                let key = match self.list.mirrored() {
+                    true => "Left",
+                    false => "Right",
+                };
+                pairs.push((key, t("more", &[])));
             }
             _ => {}
         }
