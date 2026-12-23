@@ -1,6 +1,6 @@
 use solanum_common::words::t;
 
-use crate::change::{Act, Change};
+use crate::change::Act;
 use crate::databases::Listed;
 use crate::engine::{Engine, Ports};
 use crate::history::{Did, Outcome};
@@ -141,14 +141,14 @@ fn database(database: &Listed) -> Vec<Action> {
 }
 
 fn did(did: &Did) -> Vec<Action> {
-    match (did.outcome, Change::parse(&did.change)) {
-        (Outcome::Running, _) => vec![action("Stop", Does::Stop)],
-        (Outcome::Failed | Outcome::NotRun, Some(change)) => {
-            let name = did.name.clone();
-            vec![action("Try again", Does::Change(Named { change, name }))]
-        }
-        _ => Vec::new(),
+    if did.outcome == Outcome::Running {
+        return vec![action("Stop", Does::Stop)];
     }
+    let undone = did.undone().map(|change| {
+        let name = did.name.clone();
+        action("Try again", Does::Change(Named { change, name }))
+    });
+    undone.into_iter().collect()
 }
 
 impl Entry {

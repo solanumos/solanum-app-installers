@@ -126,8 +126,13 @@ impl Did {
         lines.filter(|line| !line.is_empty()).collect()
     }
 
+    pub fn undone(&self) -> Option<Change> {
+        let undone = matches!(self.outcome, Outcome::Failed | Outcome::NotRun);
+        Change::parse(&self.change).filter(|_| undone)
+    }
+
     pub fn again(&self) -> Option<String> {
-        let change = Change::parse(&self.change).filter(|_| self.failed());
+        let change = self.undone().filter(|_| self.failed());
         change.map(|change| t("Try again with: %s", &[&change.command()]))
     }
 }

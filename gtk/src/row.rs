@@ -282,7 +282,8 @@ impl Row {
             _ => face.badge.clone(),
         };
         say(&self.badge, if dated { "" } else { &badge });
-        self.again.set_visible(did.is_some_and(Did::failed));
+        let undone = did.and_then(Did::undone);
+        self.again.set_visible(undone.is_some());
         match shows.ruled {
             true => self.line.add_css_class("ruled"),
             false => self.line.remove_css_class("ruled"),
