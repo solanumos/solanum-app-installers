@@ -105,11 +105,12 @@ impl Slide {
     pub fn settle(self: &Rc<Self>, afresh: bool) {
         self.halt();
         let (weak, laid) = (Rc::downgrade(self), Cell::new(false));
-        self.view.add_tick_callback(move |view, _| {
+        let id = self.view.add_tick_callback(move |view, _| {
             if !laid.replace(true) {
                 return glib::ControlFlow::Continue;
             }
             let goal = weak.upgrade().and_then(|slide| {
+                slide.glides.take();
                 let first = afresh && slide.on_first();
                 first.then_some(0.0).or_else(|| slide.rest())
             });
@@ -117,6 +118,7 @@ impl Slide {
                 .for_each(|goal| view.vadjustment().set_value(goal));
             glib::ControlFlow::Break
         });
+        self.glides.replace(Some(id));
     }
 
     fn on_first(&self) -> bool {
