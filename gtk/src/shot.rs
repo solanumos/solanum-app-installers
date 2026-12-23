@@ -25,6 +25,7 @@ pub struct Shot {
     urls: RefCell<Vec<String>>,
     at: Cell<usize>,
     asked: Cell<bool>,
+    fetching: RefCell<Option<String>>,
     wanted: RefCell<Option<Wanted>>,
 }
 
@@ -72,6 +73,7 @@ impl Shot {
             urls: RefCell::default(),
             at: Cell::new(0),
             asked: Cell::new(false),
+            fetching: RefCell::default(),
             wanted: RefCell::default(),
         });
         for button in [&shot.show, &shot.button] {
@@ -107,6 +109,7 @@ impl Shot {
             return;
         }
         self.urls.replace(urls.to_vec());
+        self.fetching.take();
         self.at.set(0);
         self.picture.set_paintable(gdk::Paintable::NONE);
         self.offers();
@@ -139,9 +142,15 @@ impl Shot {
             true => say(&self.words, &t("Loading the screenshot", &[])),
             false => self.from.set_text(&t("loading", &[])),
         }
-        let url = self.urls.borrow()[self.at.get()].clone();
+        self.fetch();
+    }
+
+    fn fetch(&self) {
+        let url = self.urls.borrow().get(self.at.get()).cloned();
+        let url = url.filter(|_| self.asked.get() && self.fetching.borrow().is_none());
         let wanted = self.wanted.borrow().clone();
-        if let Some(wanted) = wanted {
+        if let Some((url, wanted)) = url.zip(wanted) {
+            self.fetching.replace(Some(url.clone()));
             wanted(url);
         }
     }
@@ -152,10 +161,16 @@ impl Shot {
     }
 
     pub fn came(self: &Rc<Self>, url: String, shot: Result<PathBuf, String>) {
+        let ours = self.fetching.borrow().as_ref() == Some(&url);
+        if ours {
+            self.fetching.take();
+        }
+        if !self.wants(&url) {
+            return self.fetch();
+        }
         let path = match shot {
             Ok(path) => path,
-            Err(why) if self.wants(&url) => return self.missed(after(&why, &url)),
-            Err(_) => return,
+            Err(why) => return self.missed(after(&why, &url)),
         };
         let own = self.clone();
         glib::spawn_future_local(async move {
