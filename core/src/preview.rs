@@ -14,6 +14,8 @@ pub struct Preview {
     pub vendors: Vec<String>,
     pub releases: Vec<String>,
     pub flathub: bool,
+    pub flatpaks: bool,
+    pub yours: bool,
 }
 
 pub fn sum(changes: &[Named]) -> String {
@@ -59,6 +61,8 @@ impl Preview {
         let releases = parts.debs.iter().map(|deb| deb.release.clone());
         self.releases.extend(releases);
         self.flathub |= !parts.flatpaks.is_empty() && !flatpak::flathub_added();
+        self.flatpaks |= !parts.flatpaks.is_empty();
+        self.yours |= parts.yours;
     }
 
     pub fn make(changes: &[Change]) -> Result<Preview, String> {
@@ -107,6 +111,19 @@ impl Preview {
         }
     }
 
+    fn uncounted(&self) -> Option<String> {
+        let makers = self.yours || !self.releases.is_empty() || !self.vendors.is_empty();
+        let from = [(self.flatpaks, "Flathub"), (makers, "the makers")];
+        let from = from.into_iter().filter(|(there, _)| *there);
+        let from: Vec<String> = from.map(|(_, name)| t(name, &[])).collect();
+        let text = match self.weight() {
+            _ if from.is_empty() => return None,
+            Some(_) => "That leaves out what comes from %s",
+            None => "The size of what comes from %s isn't known yet",
+        };
+        Some(t(text, &[&listed(&from)]))
+    }
+
     pub fn lines(&self) -> Vec<String> {
         let plan = &self.plan;
         let said =
@@ -120,6 +137,7 @@ impl Preview {
             said(&plan.freed, "Also removes what nothing else needs: %s"),
             said(&plan.stays, "Leaves %s, since something else needs it"),
             self.weight(),
+            self.uncounted(),
         ]
         .into_iter()
         .flatten()

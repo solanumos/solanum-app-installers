@@ -19,6 +19,7 @@ pub struct Parts {
     pub support: Vec<String>,
     pub debs: Vec<Deb>,
     pub flatpaks: Vec<String>,
+    pub yours: bool,
     pub fallback: Option<Deb>,
     pub site: Option<String>,
 }
@@ -66,6 +67,7 @@ impl Parts {
             support: owned(kit.support),
             debs: debs.collect(),
             flatpaks: owned(kit.flatpaks),
+            yours: kit.yours,
             ..Parts::default()
         }
     }
