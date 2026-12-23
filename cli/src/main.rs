@@ -13,29 +13,57 @@ use std::process::ExitCode;
 
 use solanum_common::tui::usable;
 use solanum_common::words::{self, t};
-use solanum_common::{events, log};
+use solanum_common::{events, log, print};
 
-const USAGE: &str = "usage: solanum-software [open PAGE [THING]] [--tui]
-       solanum-software list [PAGE] [--installed] [--json]
-       solanum-software search WORDS... [--json]
-       solanum-software show THING [--json]
-       solanum-software install THING... [--yes] [--events]
-       solanum-software remove THING... [--yes] [--events]
-       solanum-software queue [install:THING | remove:THING]... [--yes] [--events] [--json]
-       solanum-software history [--json]
-       solanum-software engine [docker | podman] [--events] [--json]
-       solanum-software ports [localhost | all] [--events] [--json]
-       solanum-software sources [add flathub | add NAME] [--events] [--json]
-       solanum-software databases [start NAME | stop NAME | remove NAME] [--yes] [--json]
-       solanum-software web [add NAME ADDRESS [ICON] | remove NAME | open NAME] [--json]
+const PROGRAM: &str = "solanum-software";
+const HELP: &str = "\
+solanum-software: apps, developer tools and what else there is to install
 
-With no words it opens the window, or the same pages in the terminal when there's no
-desktop; --tui opens them there either way, and open goes to a page. A PAGE is apps,
-installed, debian, flathub, packages, tools, extras, web or running. A THING
-is one of Solanum's picks (gimp), a dev tool or an extra (docker, gaming), a Debian
-package or a Flathub app's ID. app:, tool:, extra:, package: or flatpak: before it
-says which one you mean. install and remove say what goes along, and ask first when
-something you didn't name would go; --yes goes ahead without asking.";
+Usage: solanum-software [COMMAND]
+
+  (no command)            open Software, in a window or in this terminal
+  --tui                   open it in this terminal
+  open PAGE [THING]       open it at a page: apps, debian, flathub, packages,
+                          tools, extras, installed, web or running
+
+Look
+  list [PAGE]             what a page holds; Solanum's picks without one
+    --installed           only what's installed
+  search WORDS...         look everywhere
+  show THING              everything about one
+  history                 what was installed and removed
+
+Change
+  install THING...        install them; it says what comes along
+  remove THING...         remove them; it asks first when more would go
+  queue                   what's running, and what waits
+  queue CHANGE...         several at once, like install:gimp remove:vlc
+    --yes, -y             don't ask
+
+Where apps come from
+  sources                 what's there, and what's on
+  sources add NAME        add one, like flathub
+
+For developers
+  engine [docker | podman]
+                          what runs containers, or change it
+  ports [localhost | all] who reaches a container's ports, or change it
+  databases               yours, each in a container of its own
+  databases start NAME    start one; stop and remove work the same way
+
+Web apps
+  web                     yours
+  web add NAME ADDRESS [ICON]
+                          put a website among your apps
+  web open NAME           open one
+  web remove NAME         remove one
+
+For other programs
+  --json                  what's listed or shown, as JSON
+  --events                what a change does as it goes, a line of JSON each
+
+A THING is a name like gimp, docker or gaming, a Debian package or a Flathub
+app's ID. app:, tool:, extra:, package: or flatpak: before it says which one.";
 const OPTIONS: [&str; 6] = [
     "--json",
     "--events",
@@ -72,14 +100,14 @@ fn split(all: impl Iterator<Item = String>) -> Result<(Vec<String>, Vec<String>)
         } else if OPTIONS.contains(&arg.as_str()) {
             options.push(arg);
         } else {
-            return Err(t("There's no option %s", &[&arg]));
+            return Err(arg);
         }
     }
     Ok((words, options))
 }
 
-fn usage() -> ExitCode {
-    eprintln!("{}", t(USAGE, &[]));
+fn misused(words: &[&str]) -> ExitCode {
+    print::misused(PROGRAM, &t(HELP, &[]), words);
     ExitCode::from(REFUSED)
 }
 
@@ -136,24 +164,21 @@ fn act(words: &[&str], options: Options) -> Option<Done> {
 }
 
 fn main() -> ExitCode {
-    log::start("solanum-software");
+    log::start(PROGRAM);
     words::start("software");
     terminal::end_with_pipe(true);
     let (words, options) = match split(env::args().skip(1)) {
         Ok(split) => split,
-        Err(why) => {
-            eprintln!("solanum-software: {why}");
-            return usage();
-        }
+        Err(option) => return misused(&[&option]),
     };
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
     let has = |name: &str| options.iter().any(|option| option == name);
     if has("--help") {
-        println!("{}", t(USAGE, &[]));
+        print::help(&t(HELP, &[]));
         return ExitCode::SUCCESS;
     }
     if !fits(&words, &options) {
-        return usage();
+        return misused(&words);
     }
     let chosen = Options {
         json: has("--json"),
@@ -172,6 +197,6 @@ fn main() -> ExitCode {
             eprintln!("solanum-software: {why}");
             ExitCode::FAILURE
         }
-        None => usage(),
+        None => misused(&words),
     }
 }
