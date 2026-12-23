@@ -269,8 +269,24 @@ box.form {
   padding: 24px 32px;
 }
 
-window.dialog > box.asks {
+window.dialog box.asks {
   min-width: 264pt;
+}
+
+window.dialog box.asks.long {
+  padding-right: 16px;
+}
+
+window.dialog box.asks.long:dir(rtl) {
+  padding: 0 0 0 16px;
+}
+
+window.dialog scrolledwindow > scrollbar {
+  margin-left: -16px;
+}
+
+window.dialog scrolledwindow > scrollbar:dir(rtl) {
+  margin: 0 -16px 0 0;
 }
 
 box.tray,

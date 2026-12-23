@@ -8,7 +8,7 @@ use crate::change::{Act, Change};
 use crate::items::Entry;
 use crate::job::Named;
 use crate::model::Ask;
-use crate::preview::{Preview, go, sum};
+use crate::preview::{Preview, go, sum, whole};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Then {
@@ -178,7 +178,7 @@ impl Desk {
         let risk = preview.question();
         let removes = changes.iter().any(|named| named.change.act == Act::Remove);
         let question = Question {
-            text: format!("{}?", sum(&changes)),
+            text: format!("{}?", whole(&changes)),
             lines: preview.lines(),
             go: go(&changes),
             risky: removes || risk.is_some(),

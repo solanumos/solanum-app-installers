@@ -22,12 +22,17 @@ pub fn size(bytes: u64) -> String {
     }
 }
 
-pub fn listed(names: &[String]) -> String {
-    let more = names.len().saturating_sub(MOST);
+pub fn every(names: &[String]) -> String {
     match names {
         [] => String::new(),
         [only] => only.clone(),
-        names if more > 0 => t("%s and %d more", &[&names[..MOST].join(", "), &more]),
         [first @ .., last] => t("%s and %s", &[&first.join(", "), last]),
+    }
+}
+
+pub fn listed(names: &[String]) -> String {
+    match names.len().saturating_sub(MOST) {
+        0 => every(names),
+        more => t("%s and %d more", &[&names[..MOST].join(", "), &more]),
     }
 }

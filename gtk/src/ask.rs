@@ -10,6 +10,10 @@ use solanum_common::words::t;
 
 use crate::row::caption;
 
+const EDGES: i32 = 128;
+const LEAST: i32 = 480;
+const LINE: i32 = 40;
+
 type Done = Rc<RefCell<Option<Box<dyn FnOnce(bool)>>>>;
 
 fn answered(done: &Done, window: &gtk::Window, agreed: bool) {
@@ -41,6 +45,36 @@ fn words(text: &str, class: &str) -> gtk::Label {
     label
 }
 
+fn tall(widget: &impl IsA<gtk::Widget>, width: i32) -> i32 {
+    widget.measure(gtk::Orientation::Vertical, width).1
+}
+
+fn room(parent: &gtk::ApplicationWindow) -> i32 {
+    let surface = parent.surface();
+    let monitor = surface.and_then(|surface| surface.display().monitor_at_surface(&surface));
+    monitor.map_or(LEAST, |monitor| monitor.geometry().height())
+}
+
+fn fit(view: &gtk::ScrolledWindow, said: &gtk::Box, room: i32) {
+    let wide = said.measure(gtk::Orientation::Horizontal, -1).0;
+    let high = tall(said, wide);
+    if high > room {
+        said.add_css_class("long");
+    }
+    view.set_min_content_height(high.min(room.max(LINE)));
+}
+
+fn scrolled(key: gdk::Key, page: f64) -> Option<f64> {
+    let line = f64::from(LINE);
+    match key {
+        gdk::Key::Up | gdk::Key::KP_Up => Some(-line),
+        gdk::Key::Down | gdk::Key::KP_Down => Some(line),
+        gdk::Key::Page_Up | gdk::Key::KP_Page_Up => Some(line - page),
+        gdk::Key::Page_Down | gdk::Key::KP_Page_Down => Some(page - line),
+        _ => None,
+    }
+}
+
 fn button(word: &str, done: &Done, window: &gtk::Window, agreed: bool) -> gtk::Button {
     let button = gtk::Button::with_label(word);
     let (done, window) = (done.clone(), window.downgrade());
@@ -64,16 +98,24 @@ pub fn agree(
             agreed(then);
         }
     }))));
-    let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    column.add_css_class("asks");
+    let said = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    said.add_css_class("asks");
     let end = question.text.find("? ").map(|at| at + 1);
     let (asks, rest) = question.text.split_at(end.unwrap_or(question.text.len()));
-    column.append(&words(asks, "question"));
+    said.append(&words(asks, "question"));
     let rest = Some(rest.trim()).filter(|rest| !rest.is_empty());
     let lines = question.lines.iter().map(String::as_str);
     for line in rest.into_iter().chain(lines) {
-        column.append(&words(line, "rest"));
+        said.append(&words(line, "rest"));
     }
+    let view = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .overlay_scrolling(false)
+        .child(&said)
+        .build();
+    view.vscrollbar().add_css_class("edge");
+    let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    column.append(&view);
     let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 16);
     buttons.add_css_class("buttons");
     buttons.set_halign(gtk::Align::End);
@@ -86,9 +128,15 @@ pub fn agree(
     buttons.append(&go);
     column.append(&buttons);
     window.set_child(Some(&column));
+    fit(&view, &said, room(parent) - tall(&buttons, -1) - EDGES);
+    let along = view.vadjustment();
     let keys = gtk::EventControllerKey::new();
     let (leaves, own) = (done.clone(), window.downgrade());
     keys.connect_key_pressed(move |_, key, _, _| {
+        if let Some(by) = scrolled(key, along.page_size()) {
+            along.set_value(along.value() + by);
+            return glib::Propagation::Stop;
+        }
         let window = own.upgrade().filter(|_| key == gdk::Key::Escape);
         if let Some(window) = &window {
             answered(&leaves, window, false);

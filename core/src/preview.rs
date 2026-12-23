@@ -6,7 +6,7 @@ use crate::job::Named;
 use crate::keys::run;
 use crate::parts::Parts;
 use crate::plan::{Plan, Wish};
-use crate::sizes::{listed, size};
+use crate::sizes::{every, listed, size};
 use crate::{flatpak, vendors};
 
 const DEBIAN: &str = "Debian";
@@ -46,7 +46,7 @@ fn sourced(named: &Named, all: &[Named]) -> String {
     }
 }
 
-pub fn sum(changes: &[Named]) -> String {
+fn told(changes: &[Named], listed: fn(&[String]) -> String) -> String {
     let names = |act: Act| -> Vec<String> {
         let some = changes.iter().filter(|named| named.change.act == act);
         some.map(|named| sourced(named, changes)).collect()
@@ -60,6 +60,14 @@ pub fn sum(changes: &[Named]) -> String {
         (_, true) => t("Install %s", &[&listed(&new)]),
         (true, _) => t("Remove %s", &[&listed(&gone)]),
     }
+}
+
+pub fn sum(changes: &[Named]) -> String {
+    told(changes, listed)
+}
+
+pub fn whole(changes: &[Named]) -> String {
+    told(changes, every)
 }
 
 pub fn go(changes: &[Named]) -> String {
@@ -155,7 +163,7 @@ impl Preview {
     pub fn lines(&self) -> Vec<String> {
         let plan = &self.plan;
         let said =
-            |names: &[String], text: &str| (!names.is_empty()).then(|| t(text, &[&listed(names)]));
+            |names: &[String], text: &str| (!names.is_empty()).then(|| t(text, &[&every(names)]));
         let flathub = "Adds Flathub first. Its apps come from their makers rather than from Debian";
         [
             said(&self.vendors, "Adds the makers' own repositories: %s"),
