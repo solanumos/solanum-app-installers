@@ -6,9 +6,9 @@ use software_core::items::Entry;
 use software_core::keys;
 use software_core::pages::Page;
 use solanum_common::log;
-use solanum_common::look::SIDE;
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::gtk::{self, gdk, glib};
+use solanum_common::look::{self, SIDE};
 use solanum_common::words::t;
 
 use crate::choice::Picked;
@@ -172,6 +172,7 @@ impl Window {
 
     fn look(&self, looking: bool) {
         if !self.roomy.get() {
+            look::spent();
             self.looking.set(looking);
             self.arrange();
             self.enter();
@@ -401,6 +402,7 @@ impl Window {
     }
 
     pub fn show(self: &Rc<Self>, page: Page) {
+        look::spent();
         self.desk.borrow_mut().turn(page, self.list.spot());
         self.form.close();
         self.looking.set(false);
@@ -421,12 +423,14 @@ impl Window {
     }
 
     pub fn open_form(&self) {
+        look::spent();
         self.form.open();
         self.arrange();
         self.hint();
     }
 
     pub fn close_form(self: &Rc<Self>) {
+        look::spent();
         self.desk.borrow_mut().leave_form();
         self.form.close();
         self.arrange();
