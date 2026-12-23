@@ -219,14 +219,12 @@ fn ended(job: &Job) -> Vec<Did> {
     for (at, (did, piece)) in all.iter_mut().zip(&job.pieces).enumerate() {
         let begun = job.at == Some(at) && !piece.steps.is_empty();
         let why = match did.outcome {
-            Outcome::Failed => job.problem(),
+            Outcome::Failed if !job.failed => job.problem(),
             Outcome::NotRun if refused => Some(summary.clone()),
             Outcome::NotRun if begun => Some(t("It was stopped before it was done", &[])),
             _ => None,
         };
-        if let Some(why) = why.filter(|_| did.why.is_empty()) {
-            did.why = why;
-        }
+        did.why = why.unwrap_or(std::mem::take(&mut did.why));
     }
     all
 }

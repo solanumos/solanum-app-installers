@@ -156,8 +156,9 @@ impl Job {
         if self.failed || ending.stopped || ending.code == Some(stop::CODE) {
             return None;
         }
-        let said = ending.errors.lines().last().map(str::to_string);
-        Some(said.unwrap_or_else(|| ending.to_string()))
+        let said = ending.errors.lines().last();
+        let said = said.filter(|_| ending.signal.is_none());
+        Some(said.map_or_else(|| ending.to_string(), str::to_string))
     }
 
     pub fn title(&self) -> String {
