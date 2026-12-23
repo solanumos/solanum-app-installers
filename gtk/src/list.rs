@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use software_core::change::{Act, Kind};
-use software_core::desk::{Aim, Desk};
+use software_core::desk::{Aim, Desk, Spot};
 use software_core::items::{Entry, near, retire, step};
 use software_core::pages::Page;
 use solanum_common::look::gtk::prelude::*;
@@ -357,6 +357,10 @@ impl List {
         self.entries.borrow().get(at).cloned()
     }
 
+    pub fn spot(&self) -> Option<Spot> {
+        Some((self.current()?, self.picks.selected() as usize))
+    }
+
     pub fn held(&self) -> bool {
         let focus = self.view.root().and_then(|root| root.focus());
         focus.is_some_and(|focus| focus == self.view || focus.is_ancestor(&self.view))
@@ -385,9 +389,7 @@ impl List {
         self.checked.set(entries.iter().any(item));
         self.picture(&entries);
         let (count, held) = (entries.len(), self.held());
-        let at = entries
-            .iter()
-            .position(|entry| entry.chosen() && aim.hits(entry));
+        let at = aim.place(&entries);
         retire(self.entries.replace(entries));
         self.quiet.set(true);
         if alike {

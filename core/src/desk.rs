@@ -12,7 +12,7 @@ use solanum_common::words::t;
 
 use crate::change::Key;
 use crate::history::{self, Did, Past};
-use crate::items::{Details, Entry};
+use crate::items::{Details, Entry, beside};
 use crate::job::{Job, Named};
 use crate::lists::View;
 use crate::model::{Ask, Model, Told};
@@ -33,8 +33,8 @@ pub struct Desk {
     ready: bool,
     waiting: Vec<Named>,
     past: Vec<Past>,
-    places: HashMap<Page, Entry>,
-    shown: Option<(Page, String)>,
+    places: HashMap<Page, (Spot, View)>,
+    shown: Option<(Page, String, View)>,
     sought: Option<(Page, String, View)>,
     asked: Vec<Named>,
     agreed: Vec<String>,
@@ -43,11 +43,13 @@ pub struct Desk {
     leaving: bool,
 }
 
+pub type Spot = (Entry, usize);
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Aim {
     Nothing,
     Named(String),
-    Same(Box<Entry>),
+    Same(Box<Entry>, Option<usize>),
 }
 
 #[derive(Clone, Debug)]
@@ -76,8 +78,16 @@ impl Aim {
         match self {
             Aim::Nothing => false,
             Aim::Named(word) => entry.named(word),
-            Aim::Same(before) => entry.same(before),
+            Aim::Same(before, _) => entry.same(before),
         }
+    }
+
+    pub fn place(&self, entries: &[Entry]) -> Option<usize> {
+        let hit = |entry: &Entry| entry.chosen() && self.hits(entry);
+        entries.iter().position(hit).or_else(|| match self {
+            Aim::Same(_, Some(before)) => beside(entries, *before),
+            _ => None,
+        })
     }
 }
 
@@ -120,25 +130,28 @@ impl Desk {
         self.page == page && !self.searching()
     }
 
-    pub fn turn(&mut self, page: Page, on: Option<Entry>) {
-        let shown = self.shown.as_ref().filter(|(_, query)| query.is_empty());
-        if let (Some((before, _)), Some(entry)) = (shown, on) {
-            self.places.insert(*before, entry);
+    pub fn turn(&mut self, page: Page, on: Option<Spot>) {
+        let shown = self.shown.as_ref();
+        let shown = shown.filter(|(_, query, _)| query.is_empty());
+        if let (Some((before, _, view)), Some(spot)) = (shown, on) {
+            self.places.insert(*before, (spot, *view));
         }
         self.page = page;
         self.query.clear();
         self.leave_form();
     }
 
-    pub fn aim(&mut self, on: Option<Entry>) -> Aim {
-        let now = Some((self.page, self.query.clone()));
-        let again = self.shown == now;
-        self.shown = now;
+    pub fn aim(&mut self, on: Option<Spot>) -> Aim {
+        let shown = self.shown.replace(self.now());
+        let shown = shown.filter(|(page, query, _)| *page == self.page && *query == self.query);
         let left = self.places.get(&self.page).filter(|_| !self.searching());
-        let before = on.filter(|_| again).or_else(|| left.cloned());
-        let aim = match &self.thing {
-            Some(word) => Aim::Named(word.clone()),
-            None => before.map_or(Aim::Nothing, |before| Aim::Same(Box::new(before))),
+        let before = on.zip(shown.map(|(_, _, view)| view));
+        let aim = match (&self.thing, before.or_else(|| left.cloned())) {
+            (Some(word), _) => Aim::Named(word.clone()),
+            (None, Some(((entry, at), view))) => {
+                Aim::Same(Box::new(entry), Some(at).filter(|_| view == self.view))
+            }
+            (None, None) => Aim::Nothing,
         };
         if self.ready {
             self.thing = None;

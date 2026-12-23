@@ -401,7 +401,7 @@ impl Window {
     }
 
     pub fn show(self: &Rc<Self>, page: Page) {
-        self.desk.borrow_mut().turn(page, self.list.current());
+        self.desk.borrow_mut().turn(page, self.list.spot());
         self.form.close();
         self.looking.set(false);
         self.frame.select(Some(page));
@@ -474,10 +474,10 @@ impl Window {
     }
 
     fn fill(self: &Rc<Self>, entries: Vec<Entry>) {
-        let current = self.list.current();
+        let spot = self.list.spot();
         let (page, searching, aim) = {
             let desk = &mut *self.desk.borrow_mut();
-            (desk.page, desk.searching(), desk.aim(current))
+            (desk.page, desk.searching(), desk.aim(spot))
         };
         let entering = self.entering.get();
         if entering && entries.iter().any(Entry::chosen) {

@@ -8,7 +8,6 @@ use crate::change::{Act, Change};
 use crate::items::Entry;
 use crate::job::Named;
 use crate::model::Ask;
-use crate::pages::Page;
 use crate::preview::{Preview, go, sum};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -55,8 +54,8 @@ impl Desk {
 
     fn here<'a>(&self, on: Option<&'a Entry>) -> Option<&'a Entry> {
         let shown = self.shown.as_ref();
-        let now = |(page, query): &(Page, String)| *page == self.page && *query == self.query;
-        on.filter(|_| shown.is_some_and(now))
+        let now = shown.is_some_and(|(page, query, _)| *page == self.page && *query == self.query);
+        on.filter(|_| now)
     }
 
     pub fn enter(&mut self, on: Option<&Entry>) -> Vec<Shows> {

@@ -142,7 +142,7 @@ impl Pages {
     }
 
     fn fill(&mut self, entries: Vec<Entry>) {
-        let aim = self.desk.aim(self.list.current().cloned());
+        let aim = self.desk.aim(self.list.spot());
         self.list.fill(entries, &aim);
         if let Some(now) = self.list.current() {
             for over in &mut self.over {
@@ -162,7 +162,7 @@ impl Pages {
     }
 
     pub fn turn(&mut self, page: Page) {
-        self.desk.turn(page, self.list.current().cloned());
+        self.desk.turn(page, self.list.spot());
         self.typed.clear();
         self.close_form();
         self.load();

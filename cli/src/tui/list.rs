@@ -1,5 +1,5 @@
 use ratatui::text::{Line, Span};
-use software_core::desk::{Aim, Desk};
+use software_core::desk::{Aim, Desk, Spot};
 use software_core::items::{Entry, near, retire, step};
 use software_core::pages::Page;
 use solanum_common::status::Status;
@@ -104,15 +104,16 @@ fn under(entry: &Entry, width: usize) -> Vec<String> {
 
 impl List {
     pub fn fill(&mut self, entries: Vec<Entry>, aim: &Aim) {
-        let at = entries
-            .iter()
-            .position(|entry| entry.chosen() && aim.hits(entry));
-        self.at = at.or_else(|| near(&entries, 0, true));
+        self.at = aim.place(&entries).or_else(|| near(&entries, 0, true));
         retire(std::mem::replace(&mut self.entries, entries));
     }
 
     pub fn current(&self) -> Option<&Entry> {
         self.entries.get(self.at?)
+    }
+
+    pub fn spot(&self) -> Option<Spot> {
+        self.current().cloned().zip(self.at)
     }
 
     pub fn step(&mut self, by: isize) {
