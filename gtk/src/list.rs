@@ -221,7 +221,7 @@ impl List {
             ruled: heading.is_empty() && before.is_some_and(Entry::chosen),
             checked: self.checked.get(),
             mixed: pick || owned,
-            owned,
+            owned: owned && marked.is_none(),
             pictured: self.pictured.get(),
             room: self.room.get(),
         };
