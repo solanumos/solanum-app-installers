@@ -215,7 +215,7 @@ impl Desk {
         if self.leaving {
             return Vec::new();
         }
-        let line = "The change that's running finishes first. The ones after it don't run";
+        let line = "What's being set up finishes first. A download stops, and the rest doesn't run";
         vec![Shows::Ask(Question {
             text: t("Close Software while it works?", &[]),
             lines: vec![t(line, &[])],
