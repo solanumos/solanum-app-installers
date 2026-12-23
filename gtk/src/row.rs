@@ -294,7 +294,8 @@ impl Row {
             self.picture.show(item, icons);
         }
         self.boxed.set_visible(shows.checked);
-        self.check.set_visible(item.is_some());
+        let changes = item.is_some_and(|item| !item.acts().is_empty());
+        self.check.set_visible(changes);
         self.found.root.set_valign(match face.detail.is_empty() {
             true => gtk::Align::Center,
             false => gtk::Align::Start,

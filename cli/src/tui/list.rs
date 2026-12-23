@@ -32,8 +32,9 @@ impl Row {
         let marked = desk.marked(entry);
         let face = entry.face(marked);
         let mark = match (entry, face.status) {
-            (Entry::Item(_), _) => match marked {
+            (Entry::Item(item), _) => match marked {
                 Some(_) => "[x] ".to_string(),
+                None if item.acts().is_empty() => "    ".to_string(),
                 None => "[ ] ".to_string(),
             },
             (_, Some(status)) => format!("{} ", tag(status)),
