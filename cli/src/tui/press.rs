@@ -1,3 +1,5 @@
+use std::time::{Duration, Instant};
+
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use software_core::desk::Desk;
 use software_core::pages::Page;
@@ -7,6 +9,8 @@ use super::form::{Filled, Form};
 use super::pages::{Over, Pages, Zone};
 
 const FAR: isize = 10;
+const HELD: Duration = Duration::from_millis(700);
+const REPEATS: Duration = Duration::from_millis(350);
 
 pub fn control(key: &KeyEvent, letter: char) -> bool {
     key.code == KeyCode::Char(letter) && key.modifiers.contains(KeyModifiers::CONTROL)
@@ -36,21 +40,44 @@ fn tab(key: &KeyEvent) -> Option<isize> {
 }
 
 impl Pages {
+    fn repeats(&mut self, key: &KeyEvent) -> bool {
+        let now = Instant::now();
+        let held = |until: &Instant| key.code == KeyCode::Enter && now < *until;
+        let held = self.enters.take().filter(held);
+        self.enters = held.map(|_| now + REPEATS);
+        held.is_some()
+    }
+
     pub fn press(&mut self, key: KeyEvent) {
-        if let Some(over) = self.over.pop() {
-            return self.press_over(over, &key);
+        if self.repeats(&key) {
+            return;
         }
-        if let Some(by) = tab(&key) {
+        let asked = !self.over.is_empty();
+        self.pressed(&key);
+        if key.code == KeyCode::Enter && (asked || !self.over.is_empty()) {
+            self.wary();
+        }
+    }
+
+    pub fn wary(&mut self) {
+        self.enters = Some(Instant::now() + HELD);
+    }
+
+    fn pressed(&mut self, key: &KeyEvent) {
+        if let Some(over) = self.over.pop() {
+            return self.press_over(over, key);
+        }
+        if let Some(by) = tab(key) {
             return self.tab(by);
         }
-        if control(&key, 'c') {
+        if control(key, 'c') {
             return self.act(|desk, _| desk.close());
         }
         match self.zone {
-            Zone::Rows => self.press_rows(&key),
-            Zone::Search => self.press_search(&key),
-            Zone::Marks => self.press_marks(&key),
-            Zone::Pages => self.press_pages(&key),
+            Zone::Rows => self.press_rows(key),
+            Zone::Search => self.press_search(key),
+            Zone::Marks => self.press_marks(key),
+            Zone::Pages => self.press_pages(key),
         }
     }
 
