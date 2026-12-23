@@ -84,7 +84,7 @@ impl Desk {
 
     fn saying(&self) -> Option<Shows> {
         let job = self.job.as_ref().filter(|job| !job.over());
-        let job = job.filter(|job| job.pieces.is_empty() && self.page != Page::Running);
+        let job = job.filter(|job| job.pieces.is_empty() && !self.on(Page::Running));
         job.map(|job| Shows::Notice(Status::Running, job.doing()))
     }
 
@@ -112,7 +112,7 @@ impl Desk {
         };
         job.heard(event);
         let after = job.token().filter(|_| followed && event.kind == Kind::Rule);
-        if after.is_some() && self.page == Page::Running {
+        if after.is_some() && self.on(Page::Running) {
             self.thing = after;
         }
     }
@@ -134,7 +134,7 @@ impl Desk {
 
     fn over(&mut self, job: Job) -> Vec<Shows> {
         let (status, summary) = job.summary();
-        let running = self.page == Page::Running;
+        let running = self.on(Page::Running);
         if self.waiting.is_empty() {
             self.agreed.clear();
         }
