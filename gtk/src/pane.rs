@@ -235,6 +235,7 @@ impl Pane {
             .zip(entry)
             .is_some_and(|(last, entry)| last.same(entry));
         if !again {
+            self.shot.offer(&[]);
             self.slide.to(0.0);
         }
     }
