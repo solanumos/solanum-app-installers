@@ -74,6 +74,13 @@ fn percent(event: &Event, downloaded: &mut bool) -> u64 {
     }
 }
 
+fn unfetched(line: &str) -> Option<String> {
+    let (_, line) = line.split_once("Failed to fetch ")?;
+    let (from, reason) = line.split_once("  ")?;
+    let file = from.rsplit('/').next().unwrap_or(from);
+    Some(t("%s couldn't be downloaded: %s", &[&file, &reason.trim()]))
+}
+
 fn apt(work: &Work, run: Run, said: &mut Vec<String>) -> Result<(), Trouble> {
     let (mut why, mut downloaded) = (None, false);
     let mut headings = HashSet::new();
@@ -98,7 +105,8 @@ fn apt(work: &Work, run: Run, said: &mut Vec<String>) -> Result<(), Trouble> {
         Ok(()) => Ok(()),
         Err(ending) if ending.stopped => Err(Trouble::Stopped),
         Err(ending) => {
-            let why = broke(&ending).or(why);
+            let unfetched = ending.errors.lines().find_map(unfetched);
+            let why = broke(&ending).or(unfetched).or(why);
             Err(Trouble::Failed(why.unwrap_or_else(|| ending.to_string())))
         }
     }
