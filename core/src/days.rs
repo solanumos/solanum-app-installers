@@ -53,8 +53,7 @@ fn named(names: &[&str], at: i32) -> String {
 }
 
 pub fn clock(at: u64) -> String {
-    let parts = local(at as libc::time_t);
-    format!("{:02}:{:02}", parts.tm_hour, parts.tm_min)
+    solanum_common::clock::clock(at as i64)
 }
 
 pub fn day(at: u64) -> String {
