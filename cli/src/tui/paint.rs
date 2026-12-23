@@ -14,6 +14,7 @@ use super::pages::{Notice, Over, Pages, Zone};
 use super::running;
 use super::text::{beating, bold, cut, dim, flip, pad, tail, wide, wrap};
 
+const APART: &str = "   ";
 const SIDE: usize = 18;
 const SIDE_MOST: usize = 28;
 const WIDE: usize = 120;
@@ -30,25 +31,25 @@ fn put(frame: &mut Frame, lines: Lines, at: [usize; 4]) {
 }
 
 fn hinted(hints: &[Hint], width: usize) -> Lines {
-    let mut lines: Vec<String> = vec![String::new()];
+    let mut lines: Lines = vec![Line::default()];
     for (keys, word) in hints {
         let keys = keys.replace('_', " ");
-        let hint = format!("{keys} {word}").trim().to_string();
-        let line = lines.last().map_or(0, |line| wide(line));
-        if line > 0 && line + 3 + wide(&hint) > width {
-            lines.push(String::new());
+        let word = match word.is_empty() {
+            true => String::new(),
+            false => format!(" {word}"),
+        };
+        let used = lines.last().map_or(0, Line::width);
+        if used > 0 && used + APART.len() + wide(&keys) + wide(&word) > width {
+            lines.push(Line::default());
         }
         if let Some(line) = lines.last_mut() {
-            if !line.is_empty() {
-                line.push_str(" · ");
+            if !line.spans.is_empty() {
+                line.push_span(Span::raw(APART));
             }
-            line.push_str(&hint);
+            line.extend([Span::raw(keys), dim(word)]);
         }
     }
     lines
-        .into_iter()
-        .map(|line| Line::from(dim(line)))
-        .collect()
 }
 
 fn noticed(notice: &Notice, beat: bool, width: usize) -> Lines {

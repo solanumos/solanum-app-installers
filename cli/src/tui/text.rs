@@ -95,6 +95,10 @@ pub fn wrap(text: &str, room: usize) -> Vec<String> {
     lines
 }
 
+pub fn heading(text: &str, room: usize) -> Line<'static> {
+    Line::from(dim(cut(&text.to_uppercase(), room)))
+}
+
 pub fn dim(text: impl Into<String>) -> Span<'static> {
     Span::styled(text.into(), Style::new().add_modifier(Modifier::DIM))
 }

@@ -5,7 +5,7 @@ use software_core::pages::Page;
 use solanum_common::status::Status;
 use solanum_common::words::t;
 
-use super::text::{bold, cut, dim, flip, pad, tag, wide, wrap};
+use super::text::{cut, dim, flip, heading, pad, tag, wide, wrap};
 
 const NAME: usize = 34;
 const LEAST: usize = 10;
@@ -152,10 +152,10 @@ impl List {
         let room = width.saturating_sub(GUTTER);
         match entry {
             Entry::Heading { text } if at == self.top => {
-                return vec![Line::from(bold(cut(text, width)))];
+                return vec![heading(text, width)];
             }
             Entry::Heading { text } => {
-                return vec![Line::default(), Line::from(bold(cut(text, width)))];
+                return vec![Line::default(), heading(text, width)];
             }
             Entry::Note { text } => {
                 let lines = wrap(text, room).into_iter();
