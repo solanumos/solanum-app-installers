@@ -96,6 +96,10 @@ pub fn say(label: &gtk::Label, text: &str) {
     label.set_visible(!text.is_empty());
 }
 
+pub fn typed(label: &gtk::Label) {
+    label.set_direction(gtk::TextDirection::Ltr);
+}
+
 pub fn lead(button: &impl IsA<gtk::Widget>, leads: bool) {
     match leads {
         true => button.add_css_class("main"),

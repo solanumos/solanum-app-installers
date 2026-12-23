@@ -6,7 +6,7 @@ use solanum_common::look::gtk::prelude::*;
 use solanum_common::status::Status;
 use solanum_common::words::t;
 
-use crate::row::{Found, caption, exact, going, say};
+use crate::row::{Found, caption, exact, going, say, typed};
 
 const SHOWN: usize = 8;
 const PROMPT: &str = "$";
@@ -64,6 +64,8 @@ impl Running {
         let again = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         again.append(&prompt);
         again.append(&command);
+        again.set_direction(gtk::TextDirection::Ltr);
+        [&log, &last, &prompt, &command].into_iter().for_each(typed);
         let output = gtk::Box::new(gtk::Orientation::Vertical, 0);
         output.add_css_class("output");
         output.append(&log);

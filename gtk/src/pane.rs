@@ -12,7 +12,7 @@ use solanum_common::look::gtk::{self, gio, glib};
 use solanum_common::words::t;
 
 use crate::icons::{Icons, Picture};
-use crate::row::{caption, exact, lead, say, stack};
+use crate::row::{caption, exact, lead, say, stack, typed};
 use crate::shot::Shot;
 
 pub const WIDE: i32 = 344;
@@ -151,6 +151,7 @@ impl Pane {
         let (about, holds) = (wrapped("about"), wrapped("help"));
         let command = wrapped("code");
         exact(&command);
+        typed(&command);
         command.set_selectable(true);
         let shot = Shot::new(ROOM - 2);
         let home = Home::new();
