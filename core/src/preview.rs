@@ -1,12 +1,16 @@
 use solanum_common::words::t;
 
-use crate::change::{Act, Change};
+use crate::catalogue::{self, Source};
+use crate::change::{Act, Change, Key, Kind};
 use crate::job::Named;
 use crate::keys::run;
 use crate::parts::Parts;
 use crate::plan::{Plan, Wish};
 use crate::sizes::{listed, size};
 use crate::{flatpak, vendors};
+
+const DEBIAN: &str = "Debian";
+const FLATHUB: &str = "Flathub";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Preview {
@@ -18,10 +22,34 @@ pub struct Preview {
     pub yours: bool,
 }
 
+fn source(key: &Key) -> &'static str {
+    let app = || catalogue::apps().into_iter().find(|app| app.id == key.id);
+    match key.kind {
+        Kind::Tool | Kind::Extra => "",
+        Kind::Package => DEBIAN,
+        Kind::Flatpak => FLATHUB,
+        Kind::App => match app().map(|app| app.source) {
+            Some(Source::Debian) => DEBIAN,
+            Some(Source::Flatpak(_)) => FLATHUB,
+            Some(Source::Vendor(_) | Source::Release(_)) => "from its maker",
+            Some(Source::Web(_)) | None => "",
+        },
+    }
+}
+
+fn sourced(named: &Named, all: &[Named]) -> String {
+    let source = source(&named.change.key);
+    let alike = all.iter().filter(|other| other.name == named.name).count();
+    match source.is_empty() || source == DEBIAN && alike < 2 {
+        true => named.name.clone(),
+        false => t("%s (%s)", &[&named.name, &t(source, &[])]),
+    }
+}
+
 pub fn sum(changes: &[Named]) -> String {
     let names = |act: Act| -> Vec<String> {
         let some = changes.iter().filter(|named| named.change.act == act);
-        some.map(|named| named.name.clone()).collect()
+        some.map(|named| sourced(named, changes)).collect()
     };
     let (new, gone) = (names(Act::Install), names(Act::Remove));
     match (new.is_empty(), gone.is_empty()) {
@@ -113,7 +141,7 @@ impl Preview {
 
     fn uncounted(&self) -> Option<String> {
         let makers = self.yours || !self.releases.is_empty() || !self.vendors.is_empty();
-        let from = [(self.flatpaks, "Flathub"), (makers, "the makers")];
+        let from = [(self.flatpaks, FLATHUB), (makers, "the makers")];
         let from = from.into_iter().filter(|(there, _)| *there);
         let from: Vec<String> = from.map(|(_, name)| t(name, &[])).collect();
         let text = match self.weight() {
