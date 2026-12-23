@@ -251,7 +251,10 @@ impl Pages {
         let marked = self.desk.marks.all().len();
         let searching = self.desk.searching();
         let mut hints = match self.zone {
-            Zone::Rows => keys::hints(self.list.current(), marked),
+            Zone::Rows => {
+                let entry = self.list.current();
+                keys::hints(entry, &self.desk.actions(entry), marked)
+            }
             Zone::Search => vec![("Down", t("results", &[]))],
             Zone::Marks => vec![("Left Right", t("move", &[])), ("Enter", t("press", &[]))],
             Zone::Pages => vec![("Up Down", t("pages", &[])), ("Enter", t("open", &[]))],

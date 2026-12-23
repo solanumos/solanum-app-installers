@@ -1,5 +1,6 @@
 use solanum_common::words::t;
 
+use crate::actions::Action;
 use crate::items::Entry;
 
 pub type Hint = (&'static str, String);
@@ -39,13 +40,13 @@ pub fn small(label: &str) -> String {
     first.into_iter().flatten().chain(letters).collect()
 }
 
-pub fn hints(entry: Option<&Entry>, marked: usize) -> Vec<Hint> {
+pub fn hints(entry: Option<&Entry>, actions: &[Action], marked: usize) -> Vec<Hint> {
     let mut hints = vec![("Up Down", t("move", &[]))];
     let Some(entry) = entry else {
         return hints;
     };
     let item = matches!(entry, Entry::Item(_));
-    let mut actions = entry.actions().into_iter();
+    let mut actions = actions.iter();
     match actions.next() {
         Some(_) if item && marked > 0 => hints.push(("Enter", small(&run(marked)))),
         Some(first) => hints.push(("Enter", small(&first.label))),

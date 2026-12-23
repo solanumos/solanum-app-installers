@@ -521,7 +521,10 @@ impl Window {
                 Some(_) => vec![("Down", t("results", &[]))],
                 None => Vec::new(),
             },
-            _ if self.list.held() => keys::hints(entry.as_ref(), marked),
+            _ if self.list.held() => {
+                let actions = self.desk.borrow().actions(entry.as_ref());
+                keys::hints(entry.as_ref(), &actions, marked)
+            }
             _ if self.frame.choice.held() => vec![
                 ("Down", t("rows", &[])),
                 ("Left Right", t("change", &[])),
