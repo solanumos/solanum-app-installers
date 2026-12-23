@@ -15,6 +15,7 @@ use crate::row::{caption, say};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Moved {
     Page(Page),
+    Typed,
     Searched,
     Enter,
     Leave,
@@ -181,7 +182,10 @@ impl Frame {
         let frame = Rc::downgrade(self);
         self.search.connect_changed(move |_| {
             let frame = frame.upgrade().filter(|frame| !frame.query().is_empty());
-            frame.iter().for_each(|frame| frame.find());
+            if let Some(frame) = frame {
+                frame.find();
+                frame.hear(Moved::Typed);
+            }
         });
         let frame = Rc::downgrade(self);
         self.search.connect_activate(move |_| {

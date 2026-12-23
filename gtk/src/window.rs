@@ -329,6 +329,7 @@ impl Window {
                 zone => zone.child_focus(direction),
             };
             if moved {
+                self.entering.set(false);
                 return;
             }
         }
@@ -374,7 +375,13 @@ impl Window {
 
     fn moved(self: &Rc<Self>, moved: Moved) {
         match moved {
-            Moved::Page(page) => self.show(page),
+            Moved::Page(page) => {
+                if self.desk.borrow().page != page {
+                    self.entering.set(false);
+                }
+                self.show(page);
+            }
+            Moved::Typed => self.entering.set(false),
             Moved::Searched => self.search(),
             Moved::Enter => {
                 self.search();
@@ -472,7 +479,7 @@ impl Window {
             let desk = &mut *self.desk.borrow_mut();
             (desk.page, desk.searching(), desk.aim(current))
         };
-        let entering = self.entering.get() && !searching;
+        let entering = self.entering.get();
         if entering && entries.iter().any(Entry::chosen) {
             self.entering.set(false);
         }
