@@ -42,7 +42,7 @@ pub fn history(options: Options) -> Done {
     }
     for past in all {
         println!("{}", past.stamp());
-        past.did.iter().for_each(listed);
+        past.all().for_each(|did| listed(&did));
     }
     Ok(ExitCode::SUCCESS)
 }

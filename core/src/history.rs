@@ -150,8 +150,8 @@ impl Past {
         told
     }
 
-    pub(crate) fn first(&self) -> Option<Did> {
-        self.did.first().map(|did| self.told(did))
+    pub fn all(&self) -> impl Iterator<Item = Did> {
+        self.did.iter().map(|did| self.told(did))
     }
 
     pub fn stamp(&self) -> String {
@@ -191,8 +191,7 @@ pub fn entries(job: Option<&Job>, waiting: &[Named], past: &[Past]) -> Vec<Entry
             entries.push(Entry::heading(&day));
             last = day;
         }
-        let told = past.did.iter().map(|did| past.told(did));
-        entries.extend(told.map(Entry::Did));
+        entries.extend(past.all().map(Entry::Did));
     }
     if entries.is_empty() {
         let none = "Nothing has run yet. What you install and remove shows here, newest first";
@@ -208,6 +207,30 @@ pub fn read() -> Vec<Past> {
     serde_json::from_slice(&data).unwrap_or_default()
 }
 
+fn ended(job: &Job) -> Vec<Did> {
+    let (status, summary) = job.summary();
+    let failed = job.pieces.iter().any(|piece| piece.status == Status::Fail);
+    let refused = status == Status::Fail && !failed;
+    let mut all: Vec<Did> = job
+        .pieces
+        .iter()
+        .map(|piece| Did::of(piece, true))
+        .collect();
+    for (at, (did, piece)) in all.iter_mut().zip(&job.pieces).enumerate() {
+        let begun = job.at == Some(at) && !piece.steps.is_empty();
+        let why = match did.outcome {
+            Outcome::Failed => job.problem(),
+            Outcome::NotRun if refused => Some(summary.clone()),
+            Outcome::NotRun if begun => Some(t("It was stopped before it was done", &[])),
+            _ => None,
+        };
+        if let Some(why) = why.filter(|_| did.why.is_empty()) {
+            did.why = why;
+        }
+    }
+    all
+}
+
 pub fn add(job: &Job) -> io::Result<()> {
     if job.pieces.is_empty() {
         return Ok(());
@@ -217,11 +240,7 @@ pub fn add(job: &Job) -> io::Result<()> {
         0,
         Past {
             when: now(),
-            did: job
-                .pieces
-                .iter()
-                .map(|piece| Did::of(piece, true))
-                .collect(),
+            did: ended(job),
         },
     );
     all.truncate(MOST);
