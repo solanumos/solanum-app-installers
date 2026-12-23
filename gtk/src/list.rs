@@ -384,7 +384,7 @@ impl List {
         let item = |entry: &Entry| matches!(entry, Entry::Item(_));
         self.checked.set(entries.iter().any(item));
         self.picture(&entries);
-        let count = entries.len();
+        let (count, held) = (entries.len(), self.held());
         let at = entries
             .iter()
             .position(|entry| entry.chosen() && aim.hits(entry));
@@ -398,7 +398,8 @@ impl List {
         }
         let now = self.picks.selected() as usize;
         let at = at.or_else(|| self.first());
-        if let Some(at) = at.filter(|at| focus || *at != now) {
+        let stays = alike && held;
+        if let Some(at) = at.filter(|at| *at != now || focus && !stays) {
             self.reach(at, focus);
             self.slide.settle(!alike);
         }
