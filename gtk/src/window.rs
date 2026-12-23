@@ -444,6 +444,7 @@ impl Window {
     }
 
     pub fn load(self: &Rc<Self>) {
+        self.waiting.take();
         let desk = self.desk.borrow();
         let page = Some(desk.page).filter(|_| !desk.searching());
         self.frame.select(page);
