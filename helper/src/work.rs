@@ -33,6 +33,7 @@ pub struct Work {
     ran: Cell<bool>,
     agreed: RefCell<Vec<String>>,
     added: RefCell<Vec<String>>,
+    lost: RefCell<Vec<(String, &'static str)>>,
 }
 
 pub fn say(kind: Kind, text: &str) {
@@ -139,6 +140,7 @@ impl Work {
             ran: Cell::new(false),
             agreed: RefCell::default(),
             added: RefCell::default(),
+            lost: RefCell::default(),
         }
     }
 
@@ -191,6 +193,16 @@ impl Work {
 
     pub fn added(&self) -> Vec<String> {
         self.added.borrow().clone()
+    }
+
+    pub fn lose(&self, vendor: &str, why: &'static str) {
+        self.lost.borrow_mut().push((vendor.to_string(), why));
+    }
+
+    pub fn lost(&self, vendors: &[String]) -> Option<&'static str> {
+        let lost = self.lost.borrow();
+        let found = lost.iter().find(|(name, _)| vendors.contains(name));
+        found.map(|(_, why)| *why)
     }
 
     pub fn part<T>(&self, at: usize, of: usize, act: impl FnOnce() -> T) -> T {

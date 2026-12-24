@@ -149,6 +149,8 @@ pub fn refresh(work: &Work) -> Result<(), Trouble> {
     if !rejected.is_empty() {
         for name in &rejected {
             vendors::forget(name);
+            let out = "apt rejects the repository of %s, so it's taken out again";
+            work.lose(name, out);
         }
         let out = "apt rejects these repositories, so they're taken out: %s";
         say(Kind::Warn, &t(out, &[&listed(&rejected)]));

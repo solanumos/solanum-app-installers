@@ -25,6 +25,8 @@ pub fn ready(work: &Work, names: &[String]) -> Result<(), Trouble> {
     let unreached = vendors::unreached(&work.added());
     for name in &unreached {
         vendors::forget(name);
+        let out = "The repository of %s can't be reached. Check the network, then try again";
+        work.lose(name, out);
     }
     if !unreached.is_empty() {
         let out = "These repositories can't be reached, so they're taken out again: %s";
