@@ -152,7 +152,7 @@ pub fn follow(
         .stderr(Stdio::piped())
         .spawn()?;
     let lines = lines(&mut child)?;
-    let started = Instant::now();
+    let mut last = Instant::now();
     let mut ended = Ended::default();
     let (mut open, mut gone, mut asked) = (true, None::<Instant>, None::<Instant>);
     loop {
@@ -160,6 +160,7 @@ pub fn follow(
             Ok(line) => {
                 ended.heard(&line);
                 each(&line);
+                last = Instant::now();
             }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => open = false,
@@ -174,7 +175,7 @@ pub fn follow(
             (Some(at), _) if !open || at.elapsed() > DRAIN => break,
             (Some(_), _) => continue,
             (None, Some(at)) if at.elapsed() > GRACE => signal(&child, libc::SIGKILL),
-            (None, None) if stopped() || started.elapsed() > limit => {
+            (None, None) if stopped() || last.elapsed() > limit => {
                 ended.stopped = stopped();
                 ended.timed_out = !ended.stopped;
                 signal(&child, libc::SIGTERM);
