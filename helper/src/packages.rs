@@ -8,6 +8,7 @@ use software_core::plan::{Plan, Wish};
 use software_core::preview::refusal;
 use software_core::releases::SHARED;
 use software_core::sizes::listed;
+use software_core::vendors::on;
 use solanum_common::apt::Run;
 use solanum_common::events::{self, Ending, Event, Kind};
 use solanum_common::log;
@@ -141,13 +142,18 @@ pub fn refresh(work: &Work) -> Result<(), Trouble> {
     }
     let mut said = Vec::new();
     let mut done = apt(work, Run::new().update(), &mut said);
-    let rejected = vendors::rejected(&said);
+    let mut rejected = vendors::rejected(&said);
+    let settled = !rejected.is_empty() && vendors::settle();
+    let added = work.added();
+    rejected.retain(|name| added.contains(name) && on(name));
     if !rejected.is_empty() {
         for name in &rejected {
             vendors::forget(name);
         }
         let out = "apt rejects these repositories, so they're taken out: %s";
         say(Kind::Warn, &t(out, &[&listed(&rejected)]));
+    }
+    if settled || !rejected.is_empty() {
         said.clear();
         done = apt(work, Run::new().update(), &mut said);
     }

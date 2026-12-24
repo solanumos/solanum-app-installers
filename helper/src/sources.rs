@@ -42,6 +42,7 @@ fn repository(work: &Work, name: &str) -> Result<(), Trouble> {
         );
         return Ok(());
     }
+    work.add(name);
     if let Err(stopped) = packages::refresh(work) {
         vendors::forget(name);
         return Err(stopped);
