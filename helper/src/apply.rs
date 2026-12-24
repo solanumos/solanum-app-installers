@@ -72,6 +72,7 @@ pub fn install(work: &Work, asked: &Asked) -> Result<(), Trouble> {
         return Ok(());
     }
     for (at, step) in steps.iter().enumerate() {
+        work.step();
         work.part(at, steps.len(), step)?;
     }
     say(Kind::Ok, &t("%s is installed", &[name]));

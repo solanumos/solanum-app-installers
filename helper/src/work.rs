@@ -29,6 +29,7 @@ pub struct Work {
     at: Cell<u64>,
     share: Cell<(u64, u64)>,
     begun: Cell<bool>,
+    changed: Cell<bool>,
     ran: Cell<bool>,
     agreed: RefCell<Vec<String>>,
     added: RefCell<Vec<String>>,
@@ -134,6 +135,7 @@ impl Work {
             at: Cell::new(0),
             share: Cell::new((0, WHOLE)),
             begun: Cell::new(false),
+            changed: Cell::new(false),
             ran: Cell::new(false),
             agreed: RefCell::default(),
             added: RefCell::default(),
@@ -143,15 +145,21 @@ impl Work {
     pub fn change(&self, at: usize) {
         self.at.set(at as u64);
         self.share.set((0, WHOLE));
+        self.changed.set(false);
+        self.step();
+    }
+
+    pub fn step(&self) {
         self.begun.set(false);
     }
 
     pub fn begin(&self) {
         self.begun.set(true);
+        self.changed.set(true);
     }
 
-    pub fn begun(&self) -> bool {
-        self.begun.get()
+    pub fn changed(&self) -> bool {
+        self.changed.get()
     }
 
     pub fn settle(&self) {
@@ -163,7 +171,7 @@ impl Work {
     }
 
     pub fn stopped(&self) -> bool {
-        stop::stopped() && !self.begun()
+        stop::stopped() && !self.begun.get()
     }
 
     pub fn agree(&self, names: Vec<String>) {

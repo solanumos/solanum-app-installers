@@ -191,12 +191,16 @@ fn each(work: &Work, all: &[Asked]) -> Done {
                 work.progress(&asked.parts.name, 100);
                 result(asked, PASS);
             }
-            Err(Trouble::Stopped) if !work.begun() => return left(&all[at..], stop::CODE),
+            Err(Trouble::Stopped) if !work.changed() => return left(&all[at..], stop::CODE),
             Err(trouble) => {
+                let (why, code) = match trouble {
+                    Trouble::Stopped => (t("It was stopped before it was done", &[]), stop::CODE),
+                    Trouble::Failed(why) => (why, FAILED),
+                };
                 work.settle();
-                say(Kind::Fail, &trouble.to_string());
+                say(Kind::Fail, &why);
                 result(asked, FAIL);
-                return left(&all[at + 1..], FAILED);
+                return left(&all[at + 1..], code);
             }
         }
     }
