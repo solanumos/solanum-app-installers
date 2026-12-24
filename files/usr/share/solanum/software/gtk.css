@@ -1,0 +1,301 @@
+button:focus {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+button.flat {
+  min-height: 20px;
+  margin: 0;
+  padding: 4px 8px;
+  border: none;
+  background-color: transparent;
+  color: inherit;
+  box-shadow: inset 0 0 0 1px var(--soft);
+  transform: none;
+}
+
+button.flat:hover,
+button.flat:active {
+  background-color: var(--ink);
+  color: var(--paper);
+  box-shadow: none;
+}
+
+button.flat:disabled {
+  color: var(--soft);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+button.flat:focus:not(:hover),
+dropdown.choice > button:focus {
+  box-shadow: inset 0 0 0 1px var(--soft);
+}
+
+dropdown.choice > button:active,
+dropdown.choice > button:checked {
+  transform: none;
+}
+
+list.pages > label.heading.first {
+  padding-top: 4px;
+}
+
+list.pages > row:not(:selected) label.word {
+  color: var(--fg);
+}
+
+scrolledwindow.list {
+  margin-top: 12px;
+}
+
+scrolledwindow.list > scrollbar {
+  margin-left: -16px;
+}
+
+scrolledwindow.list > scrollbar:dir(rtl) {
+  margin: 0 -16px 0 0;
+}
+
+scrolledwindow.list > undershoot.bottom,
+overlay.beside > scrolledwindow > undershoot.bottom {
+  box-shadow: none;
+}
+
+dropdown.choice {
+  margin: 24px 32px 0 0;
+}
+
+dropdown.choice:dir(rtl) {
+  margin: 24px 0 0 32px;
+}
+
+dropdown.choice.under {
+  margin: 0 32px 8px;
+}
+
+overlay.beside:not(.whole) {
+  box-shadow: inset 1px 0 0 0 var(--line);
+}
+
+overlay.beside:not(.whole):dir(rtl) {
+  box-shadow: inset -1px 0 0 0 var(--line);
+}
+
+listview.rows {
+  padding: 0 16px 24px;
+}
+
+listview.rows > row label.heading {
+  padding: 32px 16px 8px;
+  line-height: 12pt;
+}
+
+listview.rows > row label.heading.first {
+  padding-top: 12px;
+}
+
+listview.rows > row label.help {
+  color: var(--soft);
+}
+
+listview.rows > row > box > label.help {
+  padding: 8px 16px;
+}
+
+listview.rows box.line {
+  padding: 0 16px;
+}
+
+listview.rows box.line > box {
+  min-height: 21pt;
+  padding: 6px 0;
+}
+
+listview.rows box.line.ruled > box {
+  box-shadow: inset 0 1px 0 0 var(--line);
+}
+
+listview.rows > row:hover box.line > box,
+listview.rows > row:selected box.line > box,
+listview.rows > row:focus-within box.line > box,
+listview.rows > row:hover + row box.line > box,
+listview.rows > row:selected + row box.line > box,
+listview.rows > row:focus-within + row box.line > box {
+  box-shadow: none;
+}
+
+listview.rows box.text {
+  margin: 1px 0 3px;
+}
+
+listview.rows box.check {
+  min-width: 16px;
+}
+
+listview.rows label.label,
+listview.rows label.help,
+box.content > label.help,
+box.pane label.help,
+box.pane label.about,
+box.lone label.about {
+  line-height: 15pt;
+}
+
+listview.rows box.mark > label.word,
+box.job box.mark > label.word {
+  min-width: 0;
+}
+
+listview.rows box.found {
+  margin: 1px -16px 3px 0;
+}
+
+listview.rows box.found:dir(rtl) {
+  margin: 1px 0 3px -16px;
+}
+
+box.job box.found:not(.going) {
+  margin: 0 -16px 0 0;
+}
+
+box.job box.found:not(.going):dir(rtl) {
+  margin: 0 0 0 -16px;
+}
+
+listview.rows label.label,
+box.job label.label {
+  font-weight: 600;
+}
+
+label.letter {
+  font-size: 22px;
+  box-shadow: inset 0 0 0 1px var(--soft);
+}
+
+listview.rows > row:selected box.line {
+  box-shadow: inset 0 0 0 1px var(--fg-2);
+}
+
+listview.rows box.line:hover {
+  --soft: var(--fg);
+  background-color: var(--dim);
+}
+
+listview.rows > row:focus-within box.line {
+  --ink: var(--bg);
+  --paper: var(--fg);
+  --soft: var(--bg);
+  background-color: var(--accent);
+  color: var(--bg);
+  box-shadow: none;
+}
+
+box.pane {
+  padding: 16px 32px 24px 24px;
+}
+
+box.pane:dir(rtl) {
+  padding: 16px 24px 24px 32px;
+}
+
+overlay.whole box.pane {
+  padding: 16px 32px 24px;
+}
+
+button.shot,
+button.link {
+  margin: 0;
+  padding: 0;
+  border: none;
+  background-color: transparent;
+  color: inherit;
+  box-shadow: none;
+  transform: none;
+}
+
+button.shot {
+  border: 1px solid var(--line);
+}
+
+button.shot:hover {
+  border-color: var(--fg-2);
+}
+
+button.link:hover {
+  background-color: var(--dim);
+}
+
+label.address {
+  text-decoration: underline;
+}
+
+box.job {
+  margin: 12px 16px 0;
+  background-color: var(--raise);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+box.job > box.head {
+  min-height: 28px;
+  padding: 4px 16px;
+}
+
+box.job > progressbar > trough {
+  min-height: 4px;
+  margin: 0 1px;
+  background-color: var(--line);
+  box-shadow: none;
+}
+
+box.job > progressbar > trough > progress {
+  min-height: 4px;
+}
+
+box.job > box.output {
+  padding: 8px 16px;
+}
+
+box.job.still > box.output {
+  box-shadow: inset 0 1px 0 0 var(--line);
+}
+
+box.job label.soft {
+  color: var(--soft);
+}
+
+box.lone,
+box.form {
+  padding: 24px 32px;
+}
+
+window.dialog box.asks {
+  min-width: 264pt;
+}
+
+window.dialog box.asks.long {
+  padding-right: 16px;
+}
+
+window.dialog box.asks.long:dir(rtl) {
+  padding: 0 0 0 16px;
+}
+
+window.dialog scrolledwindow > scrollbar {
+  margin-left: -16px;
+}
+
+window.dialog scrolledwindow > scrollbar:dir(rtl) {
+  margin: 0 -16px 0 0;
+}
+
+box.tray,
+box.notice {
+  padding: 8px 32px;
+  background-color: var(--raise);
+  box-shadow: inset 0 1px 0 0 var(--line);
+}
+
+box.notice.inverted {
+  background-color: var(--fg);
+}

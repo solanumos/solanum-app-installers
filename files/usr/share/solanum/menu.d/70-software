@@ -1,0 +1,10 @@
+Install	Solanum's picks	solanum-software open apps
+Install	Debian apps	solanum-software open debian
+Install	Flathub apps	solanum-software open flathub
+Install	Debian packages	solanum-software open packages
+Install	Dev tools	solanum-software open tools
+Install	Extras	solanum-software open extras
+Install	A website as an app	solanum-software open web
+Remove	An app	solanum-software open installed
+Remove	A package	solanum-software open packages
+Remove	A web app	solanum-software open web

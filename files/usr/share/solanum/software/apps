@@ -1,0 +1,89 @@
+helium browsers extrepo:helium helium-bin Helium
+firefox browsers debian firefox-esr Firefox ESR
+chromium browsers debian chromium Chromium
+brave browsers extrepo:brave_release brave-browser Brave
+chrome browsers extrepo:google_chrome google-chrome-stable Google Chrome
+librewolf browsers extrepo:librewolf librewolf LibreWolf
+torbrowser browsers debian torbrowser-launcher Tor Browser
+epiphany browsers debian epiphany-browser GNOME Web
+zen browsers flatpak:app.zen_browser.zen - Zen Browser
+whatsapp chat web:https://web.whatsapp.com/ - WhatsApp
+signal chat extrepo:signal signal-desktop Signal
+telegram chat debian telegram-desktop Telegram
+vesktop chat release:vesktop vesktop Discord (Vesktop)
+teams chat extrepo:teams-for-linux teams-for-linux Teams
+thunderbird chat debian thunderbird Thunderbird
+slack chat extrepo:slack slack-desktop Slack
+geary chat debian geary Geary (mail)
+evolution chat debian evolution Evolution (mail, calendar)
+element chat extrepo:element.io element-desktop Element (Matrix)
+libreoffice office debian libreoffice,libreoffice-gtk3 LibreOffice
+obsidian office release:obsidian obsidian Obsidian
+onlyoffice office release:onlyoffice onlyoffice-desktopeditors OnlyOffice
+xournalpp office debian xournalpp Xournal++
+calibre office debian calibre Calibre
+foliate office debian foliate Foliate
+pdfarranger office debian pdfarranger PDF Arranger
+texteditor editors debian gnome-text-editor Text Editor
+kate editors debian kate Kate
+imv viewers debian imv imv (images)
+evince viewers debian evince Evince (PDFs)
+vlc viewers debian vlc VLC (videos and music)
+okular viewers debian okular Okular (PDFs)
+mpv viewers debian mpv,mpv-mpris mpv (videos)
+loupe viewers debian loupe Loupe (images)
+celluloid viewers debian celluloid Celluloid (videos)
+dolphin files debian dolphin,dolphin-plugins,ark,kio-extras,ffmpegthumbs,kde-cli-tools Dolphin (files and archives)
+localsend files release:localsend localsend LocalSend
+syncthing files debian syncthing Syncthing
+nextcloud files debian nextcloud-desktop Nextcloud
+qbittorrent files debian qbittorrent qBittorrent
+filezilla files debian filezilla FileZilla
+nautilus files debian nautilus Nautilus (files)
+transmission files debian transmission-gtk Transmission (torrents)
+thunar files debian thunar,tumbler Thunar (files)
+bitwarden security release:bitwarden bitwarden Bitwarden
+keepassxc security debian keepassxc KeePassXC
+passwords security debian seahorse Passwords and Keys
+mullvad security extrepo:mullvad mullvad-vpn Mullvad VPN
+protonvpn security extrepo:protonvpn proton-vpn-gnome-desktop Proton VPN
+forticlient security release:forticlient forticlient FortiClient VPN
+1password security extrepo:1password 1password 1Password
+tailscale security extrepo:tailscale tailscale Tailscale (VPN)
+gimp creative debian gimp GIMP
+inkscape creative debian inkscape Inkscape
+krita creative debian krita Krita
+drawing creative debian drawing Drawing
+darktable creative debian darktable Darktable
+blender creative debian blender Blender
+spotify media extrepo:spotify spotify-client Spotify
+strawberry media debian strawberry Strawberry
+audacity media debian audacity Audacity
+kdenlive media debian kdenlive Kdenlive
+shotcut media debian shotcut Shotcut
+obs media debian obs-studio OBS Studio
+handbrake media debian handbrake HandBrake
+kooha media debian kooha Kooha (screen recorder)
+amberol media debian amberol Amberol (music)
+foot terminals debian foot foot
+alacritty terminals debian alacritty Alacritty
+calculator system debian gnome-calculator Calculator
+disks system debian gnome-disk-utility Disks
+gparted system debian gparted GParted
+baobab system debian baobab Disk usage
+camera system debian gnome-snapshot Camera
+scanner system debian simple-scan Scanner
+remmina system debian remmina Remmina (remote desktop)
+chezmoi system release:chezmoi chezmoi chezmoi (dotfiles)
+kdeconnect system debian kdeconnect KDE Connect (phone link)
+networkdisplays system debian gnome-network-displays Network Displays (cast the screen)
+uxplay system debian uxplay UxPlay (an iPhone's screen here)
+systemmonitor system debian gnome-system-monitor System Monitor
+dejadup system debian deja-dup Deja Dup (backups)
+btrfsassistant system debian btrfs-assistant Btrfs Assistant (snapshots)
+missioncenter system flatpak:io.missioncenter.MissionCenter - Mission Center (system monitor)
+flatseal system flatpak:com.github.tchx84.Flatseal - Flatseal (Flatpak permissions)
+bottles system flatpak:com.usebottles.bottles - Bottles (Windows programs)
+lutris games debian lutris Lutris
+supertuxkart games debian supertuxkart SuperTuxKart
+heroic games flatpak:com.heroicgameslauncher.hgl - Heroic (Epic, GOG, Amazon)
