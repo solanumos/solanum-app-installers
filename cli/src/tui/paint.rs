@@ -34,8 +34,8 @@ fn hinted(hints: &[Hint], width: usize) -> Lines {
     let mut lines: Lines = vec![Line::default()];
     for (keys, word) in hints {
         let keys = keys.replace('_', " ");
-        let word = match word.is_empty() {
-            true => String::new(),
+        let word = match keys.is_empty() || word.is_empty() {
+            true => word.to_string(),
             false => format!(" {word}"),
         };
         let used = lines.last().map_or(0, Line::width);
