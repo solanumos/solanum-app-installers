@@ -11,7 +11,7 @@ use solanum_common::run::{Limit, Output};
 use solanum_common::words::t;
 
 use crate::engine;
-use crate::follow::{Trouble, follow};
+use crate::follow::{Trouble, follow, marked};
 
 const PROGRAM: &str = "docker";
 const PULLING: Duration = Duration::from_secs(30 * 60);
@@ -98,7 +98,9 @@ fn done(limit: u64, args: &[&str]) -> Result<(), Trouble> {
         return Ok(());
     }
     let errors = output.errors();
-    let why = errors.trim().lines().last().unwrap_or_default().to_string();
+    let last = errors.trim().lines().last();
+    let why = errors.lines().find_map(marked).or(last);
+    let why = why.unwrap_or_default().trim().to_string();
     Err(Trouble::Failed(match output.timed_out {
         true => t("The container engine took too long to answer", &[]),
         false => why,
