@@ -1,4 +1,3 @@
-use std::ffi::CStr;
 use std::fs;
 use std::io;
 use std::path::PathBuf;
@@ -14,7 +13,6 @@ use crate::items::Entry;
 use crate::job::{Job, Named, Piece};
 
 const MOST: usize = 50;
-const FORMAT: &CStr = c"%Y-%m-%d %H:%M";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -128,8 +126,13 @@ impl Did {
         lines.filter(|line| !line.is_empty()).collect()
     }
 
+    pub fn undone(&self) -> Option<Change> {
+        let undone = matches!(self.outcome, Outcome::Failed | Outcome::NotRun);
+        Change::parse(&self.change).filter(|_| undone)
+    }
+
     pub fn again(&self) -> Option<String> {
-        let change = Change::parse(&self.change).filter(|_| self.failed());
+        let change = self.undone().filter(|_| self.failed());
         change.map(|change| t("Try again with: %s", &[&change.command()]))
     }
 }
@@ -155,19 +158,7 @@ impl Past {
     }
 
     pub fn stamp(&self) -> String {
-        let when = self.when as libc::time_t;
-        let mut at: libc::tm = unsafe { std::mem::zeroed() };
-        let mut text = [0 as libc::c_char; 32];
-        let written = unsafe {
-            libc::localtime_r(&when, &mut at);
-            libc::strftime(text.as_mut_ptr(), text.len(), FORMAT.as_ptr(), &at)
-        };
-        match written {
-            0 => String::new(),
-            _ => unsafe { CStr::from_ptr(text.as_ptr()) }
-                .to_string_lossy()
-                .into_owned(),
-        }
+        solanum_common::clock::when(self.when as i64)
     }
 }
 

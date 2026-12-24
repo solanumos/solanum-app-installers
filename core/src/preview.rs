@@ -4,6 +4,7 @@ use crate::catalogue::{self, Source};
 use crate::change::{Act, Change, Key, Kind};
 use crate::job::Named;
 use crate::keys::run;
+use crate::kits::{self, Kit};
 use crate::parts::Parts;
 use crate::plan::{Plan, Wish};
 use crate::sizes::{every, listed, size};
@@ -20,6 +21,8 @@ pub struct Preview {
     pub flathub: bool,
     pub flatpaks: bool,
     pub yours: bool,
+    pub services: Vec<String>,
+    pub circles: Vec<String>,
 }
 
 fn source(key: &Key) -> &'static str {
@@ -86,6 +89,13 @@ pub fn refusal(names: &[String]) -> String {
 }
 
 impl Preview {
+    fn sets_up(&mut self, kit: &Kit) {
+        let services = kit.services().into_iter();
+        self.services.extend(services.map(String::from));
+        let circles = kit.circles.iter().map(|circle| circle.to_string());
+        self.circles.extend(circles);
+    }
+
     fn install(&mut self, parts: &Parts, wish: &mut Wish) {
         let packages = parts.packages.iter().chain(&parts.support);
         wish.install.extend(packages.cloned());
@@ -107,7 +117,12 @@ impl Preview {
         for change in changes {
             let parts = Parts::of(&change.key)?;
             match change.act {
-                Act::Install => preview.install(&parts, &mut wish),
+                Act::Install => {
+                    preview.install(&parts, &mut wish);
+                    kits::find(&change.key)
+                        .into_iter()
+                        .for_each(|kit| preview.sets_up(kit));
+                }
                 Act::Remove => wish.remove.push(parts.owned()),
             }
         }
@@ -160,6 +175,22 @@ impl Preview {
         Some(t(text, &[&listed(&from)]))
     }
 
+    fn joins(&self) -> Option<String> {
+        let whole = self.circles.iter().any(|circle| circle == "docker");
+        let text = match (self.circles.len(), whole) {
+            (0, _) => return None,
+            (1, true) => {
+                "Puts you in the group %s, and whoever is in it can do anything on this computer"
+            }
+            (1, false) => "Puts you in the group %s",
+            (_, true) => {
+                "Puts you in the groups %s, and whoever is in docker can do anything on this computer"
+            }
+            (_, false) => "Puts you in the groups %s",
+        };
+        Some(t(text, &[&every(&self.circles)]))
+    }
+
     pub fn lines(&self) -> Vec<String> {
         let plan = &self.plan;
         let said =
@@ -169,6 +200,8 @@ impl Preview {
             said(&self.vendors, "Adds the makers' own repositories: %s"),
             self.flathub.then(|| t(flathub, &[])),
             said(&plan.brings, "Brings what it needs: %s"),
+            said(&self.services, "Runs from now on, also after a restart: %s"),
+            self.joins(),
             said(&plan.with, "Also removes %s"),
             said(&plan.freed, "Also removes what nothing else needs: %s"),
             said(&plan.stays, "Leaves %s, since something else needs it"),

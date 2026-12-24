@@ -6,6 +6,7 @@ use software_core::change::{Act, Kind};
 use software_core::desk::{Aim, Desk, Spot};
 use software_core::items::{Entry, near, retire, step};
 use software_core::pages::Page;
+use solanum_common::look;
 use solanum_common::look::gtk::prelude::*;
 use solanum_common::look::gtk::{self, gdk, glib};
 use solanum_common::words::t;
@@ -176,8 +177,12 @@ impl List {
         click.connect_pressed(move |click, _, _, _| {
             if let (Some(list), Some(item)) = (list.upgrade(), own.upgrade()) {
                 click.set_state(gtk::EventSequenceState::Claimed);
+                let whole = list.whole(&item);
                 list.go(item.position() as usize, true);
                 list.hear(Pressed::Mark);
+                if !whole {
+                    look::spent();
+                }
             }
         });
         if let Some(around) = row.check.parent() {
@@ -200,6 +205,15 @@ impl List {
             }
         });
         self.rows.borrow_mut().insert(item.clone(), row);
+    }
+
+    fn whole(&self, item: &gtk::ListItem) -> bool {
+        let row = item.child().and_then(|row| row.parent());
+        let bounds = row.and_then(|row| row.compute_bounds(&self.root));
+        bounds.is_none_or(|bounds| {
+            let end = bounds.y() + bounds.height();
+            bounds.y() > -1.0 && end < self.root.height() as f32 + 1.0
+        })
     }
 
     fn draw(&self, item: &gtk::ListItem, row: &Row) {

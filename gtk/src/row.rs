@@ -282,7 +282,8 @@ impl Row {
             _ => face.badge.clone(),
         };
         say(&self.badge, if dated { "" } else { &badge });
-        self.again.set_visible(did.is_some_and(Did::failed));
+        let undone = did.and_then(Did::undone);
+        self.again.set_visible(undone.is_some());
         match shows.ruled {
             true => self.line.add_css_class("ruled"),
             false => self.line.remove_css_class("ruled"),
@@ -293,7 +294,8 @@ impl Row {
             self.picture.show(item, icons);
         }
         self.boxed.set_visible(shows.checked);
-        self.check.set_visible(item.is_some());
+        let changes = item.is_some_and(|item| !item.acts().is_empty());
+        self.check.set_visible(changes);
         self.found.root.set_valign(match face.detail.is_empty() {
             true => gtk::Align::Center,
             false => gtk::Align::Start,

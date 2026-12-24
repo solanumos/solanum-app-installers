@@ -295,6 +295,15 @@ impl Kit {
         t(self.name, &[])
     }
 
+    pub fn services(&self) -> Vec<&'static str> {
+        let own = (self.id == "docker").then_some("docker");
+        let units = self
+            .units
+            .iter()
+            .map(|unit| unit.trim_end_matches(".service"));
+        own.into_iter().chain(units).collect()
+    }
+
     fn placed(&self) -> bool {
         match self.id {
             "neovim" => neovim().is_some(),
