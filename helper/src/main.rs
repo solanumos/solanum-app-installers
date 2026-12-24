@@ -6,6 +6,7 @@ mod packages;
 mod person;
 mod pinned;
 mod placed;
+mod repair;
 mod setup;
 mod sources;
 mod trust;

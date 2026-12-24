@@ -16,7 +16,7 @@ use solanum_common::words::t;
 use crate::packages::{self, Versions};
 use crate::person::Person;
 use crate::work::{Done, Work, agreed, apt_free, ending, hold, say};
-use crate::{apply, sources, trust, vendors};
+use crate::{apply, repair, sources, trust, vendors};
 
 const PASS: &str = "PASS";
 const FAIL: &str = "FAIL";
@@ -126,6 +126,7 @@ fn ready(work: &Work, all: &[Asked]) -> Result<Held, Trouble> {
         return Ok(held);
     }
     apt_free()?;
+    repair::finish(work)?;
     let mut said = Vec::new();
     let whole = match previewed(all) {
         Ok(preview) => told(work, preview, &mut said)?,
