@@ -107,6 +107,9 @@ fn apt(work: &Work, run: Run, said: &mut Vec<String>) -> Result<(), Trouble> {
         Err(ending) if ending.stopped => Err(Trouble::Stopped),
         Err(ending) => {
             let unfetched = ending.errors.lines().find_map(unfetched);
+            if unfetched.is_some() {
+                stale();
+            }
             let why = broke(&ending).or(unfetched).or(why);
             Err(Trouble::Failed(why.unwrap_or_else(|| ending.to_string())))
         }
