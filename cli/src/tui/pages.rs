@@ -60,6 +60,7 @@ pub struct Pages {
     pub known: Option<(Key, Details)>,
     pub notice: Option<Notice>,
     pub over: Vec<Over>,
+    pub enters: Option<Instant>,
     pub beat: bool,
     beaten: Instant,
     hidden: bool,
@@ -92,6 +93,7 @@ impl Pages {
             known: None,
             notice: None,
             over: Vec::new(),
+            enters: None,
             beat: false,
             beaten: Instant::now(),
             hidden: false,
@@ -200,12 +202,14 @@ impl Pages {
         let first = usize::from(!question.risky);
         let dialog = Dialog::new(&question.text, text, vec![question.go]).starts(first);
         self.over.push(Over::Question(dialog, question.then));
+        self.wary();
     }
 
     fn choose(&mut self, event: Event) {
         let items = event.items.iter().skip(1).cloned().collect();
         let dialog = Dialog::new(&event.text, Text::default(), items);
         self.over.push(Over::Answer(dialog, event.items));
+        self.wary();
     }
 
     pub fn known(&self, entry: &Entry) -> Details {

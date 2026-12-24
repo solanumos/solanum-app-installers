@@ -1,3 +1,4 @@
+use std::io::{self, IsTerminal};
 use std::process::ExitCode;
 
 use serde_json::json;
@@ -8,6 +9,7 @@ use software_core::pages::Page;
 use software_core::preview::Preview;
 use software_core::sizes::size;
 use software_core::store::Store;
+use solanum_common::events::clean;
 use solanum_common::status::Status;
 use solanum_common::words::t;
 
@@ -42,6 +44,13 @@ fn told(item: &Item) -> String {
     parts.join(" · ")
 }
 
+fn put(text: &str) {
+    match io::stdout().is_terminal() {
+        true => println!("{}", clean(text)),
+        false => println!("{text}"),
+    }
+}
+
 fn plain(entries: &[Entry]) {
     let items = entries.iter().filter_map(|entry| match entry {
         Entry::Item(item) => Some(item.key.id.chars().count()),
@@ -54,7 +63,8 @@ fn plain(entries: &[Entry]) {
             Entry::Heading { text } => println!("\n{text}"),
             Entry::Note { text } => println!("{text}"),
             Entry::Item(item) => {
-                println!("{} {:wide$}  {}", mark(item), item.key.id, told(item));
+                let (id, told) = (&item.key.id, told(item));
+                put(&format!("{} {id:wide$}  {told}", mark(item)));
             }
             Entry::Button(button) if !button.value.is_empty() => {
                 println!("  {}: {}", button.label, button.value);
@@ -144,17 +154,16 @@ pub fn show(thing: &str, options: Options) -> Done {
         println!("{}", json!({"item": item, "details": details}));
         return Ok(ExitCode::SUCCESS);
     }
-    println!("{} ({})", item.name, item.key);
+    put(&format!("{} ({})", item.name, item.key));
     let lines = [&item.detail, &item.facts(&details), &details.homepage];
     for line in lines.into_iter().filter(|line| !line.is_empty()) {
-        println!("{line}");
+        put(line);
     }
     if !details.about.is_empty() {
-        println!("\n{}", details.about);
+        println!();
+        details.about.split('\n').for_each(put);
     }
     println!();
-    for line in planned(&item) {
-        println!("{line}");
-    }
+    planned(&item).iter().for_each(|line| put(line));
     Ok(ExitCode::SUCCESS)
 }
