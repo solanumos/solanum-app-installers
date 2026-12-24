@@ -209,7 +209,7 @@ impl Desk {
     }
 
     pub fn close(&mut self) -> Vec<Shows> {
-        if !self.model.working() {
+        if !self.model.busy() {
             return vec![Shows::End];
         }
         if self.leaving {
@@ -227,6 +227,7 @@ impl Desk {
 
     fn leave(&mut self) -> Vec<Shows> {
         self.leaving = true;
+        self.model.leave(true);
         let mut shows = self.stop();
         shows.push(Shows::Hide);
         shows.extend(self.ended());
@@ -235,9 +236,10 @@ impl Desk {
 
     pub fn stay(&mut self) {
         self.leaving = false;
+        self.model.leave(false);
     }
 
     pub(super) fn ended(&self) -> Option<Shows> {
-        (self.leaving && !self.model.working()).then_some(Shows::End)
+        (self.leaving && !self.model.busy()).then_some(Shows::End)
     }
 }

@@ -174,6 +174,7 @@ impl Desk {
             shows.push(Shows::Added);
         }
         shows.push(Shows::Load);
+        shows.extend(self.ended());
         shows
     }
 }
