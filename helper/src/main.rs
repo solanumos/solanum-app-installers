@@ -1,4 +1,5 @@
 mod apply;
+mod awake;
 mod changes;
 mod engine;
 mod flathub;

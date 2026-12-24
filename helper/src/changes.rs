@@ -13,6 +13,7 @@ use solanum_common::log;
 use solanum_common::privilege::{Call, FAILED, REFUSED};
 use solanum_common::words::t;
 
+use crate::awake::Awake;
 use crate::packages::{self, Versions};
 use crate::person::Person;
 use crate::work::{Done, Work, agreed, apt_free, ending, hold, say};
@@ -220,7 +221,10 @@ pub fn run(call: &Call) -> Done {
     let work = Work::new(person, all.len());
     let ready = ready(&work, &all);
     let done = match &ready {
-        Ok(_) => each(&work, &all),
+        Ok(_) => {
+            let _awake = Awake::keep();
+            each(&work, &all)
+        }
         Err(Trouble::Stopped) => {
             say(Kind::Skip, &t("Stopped, nothing changed", &[]));
             left(&all, stop::CODE)
