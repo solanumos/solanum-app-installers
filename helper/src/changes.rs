@@ -17,7 +17,7 @@ use crate::awake::Awake;
 use crate::packages::{self, Versions};
 use crate::person::Person;
 use crate::work::{Done, Work, agreed, apt_free, ending, hold, say};
-use crate::{apply, repair, sources, trust, vendors};
+use crate::{apply, repair, sources, steam, trust, vendors};
 
 const PASS: &str = "PASS";
 const FAIL: &str = "FAIL";
@@ -184,10 +184,14 @@ fn each(work: &Work, all: &[Asked]) -> Done {
         }
         work.change(at);
         rule(asked);
+        let had = steam::there();
         let done = match asked.change.act {
             Act::Install => apply::install(work, asked),
             Act::Remove => apply::remove(work, asked),
         };
+        if !had && steam::there() {
+            steam::leave_out();
+        }
         match done {
             Ok(()) => {
                 work.settle();

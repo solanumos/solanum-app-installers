@@ -10,6 +10,7 @@ mod placed;
 mod repair;
 mod setup;
 mod sources;
+mod steam;
 mod trust;
 mod vendors;
 mod work;
