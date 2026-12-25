@@ -8,6 +8,7 @@ use solanum_common::events::{self, Kind};
 use solanum_common::run::Limit;
 use solanum_common::words::t;
 
+use crate::packages::damaged;
 use crate::work::{Work, agreed, quiet, say};
 
 const MOST: usize = 16 << 20;
@@ -72,11 +73,21 @@ fn fixed(work: &Work) -> Result<bool, Trouble> {
         work.agree(removed);
     }
     let _changing = events::hold();
-    Ok(ran("apt-get", &FIX))
+    if !ran("apt-get", &FIX) {
+        return Ok(false);
+    }
+    let damaged = damaged();
+    if damaged.is_empty() {
+        return Ok(true);
+    }
+    let mut again = FIX.to_vec();
+    again.extend(["--no-remove", "--reinstall"]);
+    again.extend(damaged.iter().map(String::as_str));
+    Ok(ran("apt-get", &again))
 }
 
 pub fn finish(work: &Work) -> Result<(), Trouble> {
-    if !Run::new().interrupted() || quiet(60, "apt-get", &["check"]) {
+    if !Run::new().interrupted() || damaged().is_empty() && quiet(60, "apt-get", &["check"]) {
         return Ok(());
     }
     say(Kind::Busy, &t("Finishing what dpkg left undone", &[]));

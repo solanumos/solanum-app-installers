@@ -22,6 +22,7 @@ pub const STATE: &str = "/var/lib/solanum/software";
 const REFRESHED: &str = "refreshed";
 const FRESH: Duration = Duration::from_secs(60 * 60);
 const FORMAT: &str = "${Package}\t${db:Status-Status}\t${Version}\n";
+const STATES: &str = "${db:Status-Eflag} ${db:Status-Want} ${db:Status-Status} ${binary:Package}\n";
 const HALF: u64 = 50;
 const PARTLY: &str = "W: Some index files failed to download";
 const BROKE: &str = "Sub-process /usr/bin/dpkg returned an error";
@@ -43,6 +44,23 @@ fn half() -> Vec<String> {
     let states = fields.map(|(name, rest)| (name, rest.split('\t').next().unwrap_or("")));
     let half = states.filter(|(_, state)| !WHOLE.contains(state));
     half.map(|(name, _)| name.to_string()).collect()
+}
+
+pub fn damaged() -> Vec<String> {
+    let asked = Limit::secs(60)
+        .most(64 << 20)
+        .english()
+        .capture("dpkg-query", &["-W", "-f", STATES]);
+    let known = asked.map(|output| output.text()).unwrap_or_default();
+    let names = known.lines().filter_map(|line| {
+        let mut words = line.split_whitespace();
+        let (flag, wanted, state) = (words.next()?, words.next()?, words.next()?);
+        let broken = flag == "reinstreq" || state == "half-installed";
+        words
+            .next()
+            .filter(|_| broken && matches!(wanted, "install" | "hold"))
+    });
+    names.map(str::to_string).collect()
 }
 
 fn broke(ending: &Ending) -> Option<String> {
