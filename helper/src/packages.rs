@@ -48,7 +48,7 @@ fn half() -> Vec<String> {
 fn broke(ending: &Ending) -> Option<String> {
     let dpkg = ending.errors.lines().any(|line| line.contains(BROKE));
     let half = if dpkg { half() } else { Vec::new() };
-    let left = "dpkg returned an error, and left %s half set up";
+    let left = "Setting up %s failed halfway. Try again, or remove what's half set up";
     (!half.is_empty()).then(|| t(left, &[&listed(&half)]))
 }
 
@@ -120,7 +120,7 @@ fn stamp() -> PathBuf {
     Path::new(STATE).join(REFRESHED)
 }
 
-fn fresh() -> bool {
+pub fn fresh() -> bool {
     let changed = fs::metadata(stamp()).and_then(|info| info.modified());
     changed.is_ok_and(|at| at.elapsed().is_ok_and(|age| age < FRESH))
 }

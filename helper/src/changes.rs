@@ -112,13 +112,14 @@ fn known(all: &[Asked], has: &Versions) -> Result<(), Trouble> {
         true => Vec::new(),
         false => unoffered(&names)?,
     };
-    match unknown.is_empty() {
-        true => Ok(()),
-        false => Err(Trouble::Failed(t(
-            "apt has no package named %s, so nothing changed",
-            &[&listed(&unknown)],
-        ))),
-    }
+    let none = match packages::fresh() {
+        _ if unknown.is_empty() => return Ok(()),
+        true => "Debian's lists don't have %s, so nothing changed",
+        false => {
+            "The lists on this computer don't have %s, and new ones can't be fetched. Check the network, then try again"
+        }
+    };
+    Err(Trouble::Failed(t(none, &[&listed(&unknown)])))
 }
 
 fn ready(work: &Work, all: &[Asked]) -> Result<Held, Trouble> {
