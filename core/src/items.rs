@@ -37,6 +37,8 @@ pub enum Press {
     FetchFlathub,
     FetchDebian,
     AddSite,
+    SearchAll,
+    AllPackages,
     OnlyInstalled(bool),
     LargestFirst(bool),
     Engine(Engine),
@@ -117,6 +119,14 @@ impl Press {
             Press::AddSite => [
                 "You have no web apps yet.",
                 "One needs a name and an address, and then it's in the launcher",
+            ],
+            Press::SearchAll => [
+                "No Debian package matches these words.",
+                "Apps, dev tools and Flathub can be searched too",
+            ],
+            Press::AllPackages => [
+                "No package you have matches.",
+                "The ones you don't have can be shown too",
             ],
             _ => return None,
         };

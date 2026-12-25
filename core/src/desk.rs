@@ -162,7 +162,10 @@ impl Desk {
     pub fn head(&self) -> (String, String) {
         let (title, help) = match self.page {
             page if !self.searching() => return (page.label(), page.help()),
-            Page::Packages => ("Search the packages", "The best matches, at most 200"),
+            Page::Packages => (
+                "Search the packages",
+                "Debian packages only, at most 200 of them",
+            ),
             _ => (
                 "Search",
                 "Apps first, then Flathub, then Debian packages, at most 200 of each",

@@ -8,6 +8,7 @@ use crate::change::{Act, Change};
 use crate::items::Entry;
 use crate::job::Named;
 use crate::model::Ask;
+use crate::pages::Page;
 use crate::preview::{Preview, go, sum, whole};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,6 +107,10 @@ impl Desk {
             }
             Does::LargestFirst(on) => {
                 self.view.largest_first = on;
+                return vec![Shows::Load];
+            }
+            Does::SearchAll => {
+                self.page = Page::Apps;
                 return vec![Shows::Load];
             }
             Does::AddSite => return vec![Shows::Form],

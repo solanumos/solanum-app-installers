@@ -123,7 +123,8 @@ impl Store {
             .map(|described| &described.summary)
             .filter(|summary| !summary.is_empty())
             .or(package.map(|package| &package.summary));
-        let detail = self.about.get(&app.id).or(summary);
+        let detail = Some(self.about(app)).filter(|about| !about.is_empty());
+        let detail = detail.or(summary.map(String::as_str));
         let size = match &app.source {
             Source::Flatpak(id) => self.flatpaks.get(id).map_or(0, |flatpak| flatpak.size),
             _ => self.weight(&app.packages),
@@ -139,7 +140,7 @@ impl Store {
             opens: launchers::of(installed, &names),
             key: app.key(),
             name: app.name.clone(),
-            detail: detail.cloned().unwrap_or_default(),
+            detail: detail.unwrap_or_default().to_string(),
             from,
             group: app.group_label(),
             installed,
@@ -212,6 +213,10 @@ impl Store {
             stock: String::new(),
         };
         item.pictured(described)
+    }
+
+    pub(crate) fn about(&self, app: &App) -> &str {
+        self.about.get(&app.id).map_or("", String::as_str)
     }
 
     pub fn debian_item(&self, described: &Described) -> Item {

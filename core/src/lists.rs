@@ -38,7 +38,7 @@ fn pressed(press: Press, label: &str, detail: &str) -> Button {
     }
 }
 
-fn button(press: Press, label: &str, detail: &str, value: &str) -> Entry {
+pub(crate) fn button(press: Press, label: &str, detail: &str, value: &str) -> Entry {
     Entry::Button(Button {
         value: t(value, &[]),
         ..pressed(press, label, detail)

@@ -505,6 +505,9 @@ impl Window {
             false => page.label(),
         };
         self.list.name(&label);
+        if searching && focus && self.list.first().is_none() {
+            self.frame.find();
+        }
     }
 
     pub fn hint(&self) {
@@ -523,6 +526,10 @@ impl Window {
             }
             _ if self.frame.typing() => match self.list.first() {
                 Some(_) => vec![("Down", t("results", &[]))],
+                None if self.lone.entry().is_some() => {
+                    let word = self.lone.button.label().unwrap_or_default();
+                    vec![("Down", keys::small(&word))]
+                }
                 None => Vec::new(),
             },
             _ if self.list.held() => {
