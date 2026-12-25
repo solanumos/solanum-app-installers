@@ -15,7 +15,7 @@ use super::running;
 use super::text::{beating, bold, cut, dim, flip, heading, pad, tail, wide, wrap};
 
 const APART: &str = "   ";
-const SPARE: [&str; 3] = ["Up Down", "Tab", "Right"];
+const SPARE: [&str; 4] = ["Up Down", "Tab", "", "Right"];
 const GUTTER: usize = 2;
 const TALL: usize = 14;
 const SIDE: usize = 18;
@@ -39,8 +39,9 @@ fn keyed(hints: &[Hint]) -> Line<'static> {
         if !line.spans.is_empty() {
             line.push_span(Span::raw(APART));
         }
+        let gap = if keys.is_empty() { "" } else { " " };
         line.push_span(Span::raw(keys.replace('_', " ")));
-        line.push_span(dim(format!(" {word}")));
+        line.push_span(dim(format!("{gap}{word}")));
     }
     line
 }
@@ -297,6 +298,7 @@ impl Pages {
             if self.list.current().is_some() {
                 hints.push(("Right", t("more", &[])));
             }
+            hints.push(("", t("type to search", &[])));
         }
         hints.push(("Tab", t("next", &[])));
         if self.zone != Zone::Search {
