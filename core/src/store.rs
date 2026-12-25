@@ -126,12 +126,11 @@ impl Store {
         let from = app.source.label();
         let first = app.packages.first();
         let package = first.and_then(|name| self.packages.get(name));
-        let detail = described
+        let summary = described
             .map(|described| &described.summary)
             .filter(|summary| !summary.is_empty())
-            .or(package.map(|package| &package.summary))
-            .filter(|summary| !summary.is_empty())
-            .or_else(|| self.about.get(&app.id));
+            .or(package.map(|package| &package.summary));
+        let detail = self.about.get(&app.id).or(summary);
         let size = match &app.source {
             Source::Flatpak(id) => self.flatpaks.get(id).map_or(0, |flatpak| flatpak.size),
             _ => self.weight(&app.packages),
