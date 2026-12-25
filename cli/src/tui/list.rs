@@ -76,7 +76,8 @@ impl Row {
         let name = self.name(room);
         let badge = cut(&self.badge, room);
         let left = room.saturating_sub(wide(&name) + wide(&badge));
-        let detail = match left.saturating_sub(4) {
+        let apart = if badge.is_empty() { 2 } else { 4 };
+        let detail = match left.saturating_sub(apart) {
             some if some >= LEAST => cut(&self.detail, some),
             _ => String::new(),
         };
