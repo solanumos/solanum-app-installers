@@ -195,7 +195,7 @@ pub fn entries(job: Option<&Job>, waiting: &[Named], past: &[Past]) -> Vec<Entry
         entries.extend(past.all().map(Entry::Did));
     }
     if entries.is_empty() {
-        let none = "Nothing has run yet. What you install and remove shows here, newest first";
+        let none = "Nothing was installed or removed yet";
         if job.is_none_or(Job::over) {
             entries.push(Entry::note(&t(none, &[])));
         }
