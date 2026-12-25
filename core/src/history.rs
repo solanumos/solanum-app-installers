@@ -7,7 +7,7 @@ use solanum_common::paths;
 use solanum_common::status::Status;
 use solanum_common::words::t;
 
-use crate::change::Change;
+use crate::change::{Act, Change};
 use crate::days::{clock, day, now};
 use crate::items::Entry;
 use crate::job::{Job, Named, Piece};
@@ -34,6 +34,8 @@ pub struct Did {
     pub notes: Vec<String>,
     #[serde(skip)]
     pub when: u64,
+    #[serde(skip)]
+    pub opens: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -77,6 +79,7 @@ impl Did {
             why: String::new(),
             notes: Vec::new(),
             when: 0,
+            opens: String::new(),
         }
     }
 
@@ -94,6 +97,7 @@ impl Did {
             why: piece.why().unwrap_or_default().to_string(),
             notes: piece.notes.clone(),
             when: 0,
+            opens: String::new(),
         }
     }
 
@@ -129,6 +133,12 @@ impl Did {
     pub fn undone(&self) -> Option<Change> {
         let undone = matches!(self.outcome, Outcome::Failed | Outcome::NotRun);
         Change::parse(&self.change).filter(|_| undone)
+    }
+
+    pub(crate) fn installed(&self) -> Option<Change> {
+        let done = self.outcome == Outcome::Done;
+        let change = Change::parse(&self.change).filter(|_| done);
+        change.filter(|change| change.act == Act::Install)
     }
 
     pub fn again(&self) -> Option<String> {

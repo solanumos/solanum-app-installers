@@ -210,6 +210,7 @@ impl Desk {
     pub fn output(&self, did: &Did) -> Vec<&str> {
         let undated = Did {
             when: 0,
+            opens: String::new(),
             ..did.clone()
         };
         let ours = |job: &&Job| {

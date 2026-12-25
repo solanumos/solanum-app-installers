@@ -198,7 +198,7 @@ impl List {
         });
         row.root.add_controller(look);
         let (list, own) = (Rc::downgrade(self), item.downgrade());
-        row.again.connect_clicked(move |_| {
+        row.offer.connect_clicked(move |_| {
             if let (Some(list), Some(item)) = (list.upgrade(), own.upgrade()) {
                 list.go(item.position() as usize, true);
                 list.hear(Pressed::Enter);

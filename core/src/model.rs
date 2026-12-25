@@ -307,6 +307,7 @@ impl Worker {
             Ask::Read => {
                 (self.tell)(Told::Past(history::read()));
                 self.store = Store::read();
+                (self.tell)(Told::Past(self.past()));
                 Told::Read(self.store.problem.clone())
             }
             Ask::Page(page, view) => Told::Rows(store.page(page, &view)),
@@ -356,6 +357,18 @@ impl Worker {
             }
         };
         (self.tell)(told);
+    }
+
+    fn past(&self) -> Vec<Past> {
+        let mut all = history::read();
+        for did in all.iter_mut().flat_map(|past| &mut past.did) {
+            let item = did
+                .installed()
+                .and_then(|change| self.store.item(&change.key));
+            let whole = item.filter(|item| !item.half);
+            did.opens = whole.map(|item| item.opens).unwrap_or_default();
+        }
+        all
     }
 
     fn apart(&self, work: impl FnOnce(&Tell) -> Told + Send + 'static) {
@@ -454,6 +467,7 @@ impl Worker {
         (self.tell)(Told::Over(job));
         self.not_run(left);
         self.store = Store::read();
+        (self.tell)(Told::Past(self.past()));
         (self.tell)(Told::Read(self.store.problem.clone()));
         if more {
             self.go_on();

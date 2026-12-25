@@ -148,7 +148,9 @@ fn did(did: &Did) -> Vec<Action> {
         let name = did.name.clone();
         action("Try again", Does::Change(Named { change, name }))
     });
-    undone.into_iter().collect()
+    let opens = Some(&did.opens).filter(|file| !file.is_empty());
+    let open = opens.map(|file| action("Open", Does::Launch(file.clone())));
+    undone.or(open).into_iter().collect()
 }
 
 impl Entry {

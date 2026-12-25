@@ -1,5 +1,5 @@
 use software_core::faces::Face;
-use software_core::history::Did;
+use software_core::history::{Did, Outcome};
 use software_core::items::Entry;
 use solanum_common::look::Mark;
 use solanum_common::look::gtk;
@@ -41,7 +41,7 @@ pub struct Row {
     name: gtk::Label,
     from: gtk::Label,
     detail: gtk::Label,
-    pub again: gtk::Button,
+    pub offer: gtk::Button,
     room: gtk::Label,
     badge: gtk::Label,
 }
@@ -162,19 +162,18 @@ impl Row {
         text.append(&title);
         text.append(&detail);
         let (room, badge) = (caption("", "detail"), caption("", "word"));
-        let again = gtk::Button::builder()
-            .label(t("Try again", &[]))
+        let offer = gtk::Button::builder()
             .focusable(false)
             .halign(gtk::Align::Start)
             .valign(gtk::Align::Center)
             .build();
-        again.add_css_class("flat");
+        offer.add_css_class("flat");
         let parts = gtk::Box::new(gtk::Orientation::Horizontal, GAP);
         parts.append(&boxed);
         parts.append(&found.root);
         parts.append(&picture.root);
         parts.append(&text);
-        parts.append(&again);
+        parts.append(&offer);
         parts.append(&room);
         parts.append(&badge);
         let line = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -199,7 +198,7 @@ impl Row {
             name,
             from,
             detail,
-            again,
+            offer,
             room,
             badge,
         }
@@ -219,17 +218,17 @@ impl Row {
             label.set_wrap(grows);
             label.set_lines(if grows { LINES } else { 1 });
         }
-        let under = self.again.parent().as_ref() == Some(self.text.upcast_ref());
+        let under = self.offer.parent().as_ref() == Some(self.text.upcast_ref());
         match (under, room.is_some()) {
             (false, true) => {
-                self.parts.remove(&self.again);
-                self.again.set_margin_top(4);
-                self.text.append(&self.again);
+                self.parts.remove(&self.offer);
+                self.offer.set_margin_top(4);
+                self.text.append(&self.offer);
             }
             (true, false) => {
-                self.text.remove(&self.again);
-                self.again.set_margin_top(0);
-                self.parts.insert_child_after(&self.again, Some(&self.text));
+                self.text.remove(&self.offer);
+                self.offer.set_margin_top(0);
+                self.parts.insert_child_after(&self.offer, Some(&self.text));
             }
             _ => {}
         }
@@ -282,8 +281,12 @@ impl Row {
             _ => face.badge.clone(),
         };
         say(&self.badge, if dated { "" } else { &badge });
-        let undone = did.and_then(Did::undone);
-        self.again.set_visible(undone.is_some());
+        let ended = did.filter(|did| did.outcome != Outcome::Running);
+        let offers = ended.and_then(|_| entry.actions().into_iter().next());
+        self.offer.set_visible(offers.is_some());
+        if let Some(offers) = offers {
+            self.offer.set_label(&offers.label);
+        }
         match shows.ruled {
             true => self.line.add_css_class("ruled"),
             false => self.line.remove_css_class("ruled"),
