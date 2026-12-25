@@ -40,7 +40,9 @@ pub struct Row {
     name: gtk::Label,
     from: gtk::Label,
     detail: gtk::Label,
+    offers: gtk::Box,
     pub offer: gtk::Button,
+    pub remove: gtk::Button,
     room: gtk::Label,
     badge: gtk::Label,
 }
@@ -69,6 +71,15 @@ fn one_line(class: &str) -> gtk::Label {
     label.set_ellipsize(EllipsizeMode::End);
     label.set_wrap_mode(WrapMode::WordChar);
     label
+}
+
+fn flat() -> gtk::Button {
+    let button = gtk::Button::builder()
+        .focusable(false)
+        .halign(gtk::Align::Start)
+        .build();
+    button.add_css_class("flat");
+    button
 }
 
 fn wide(widget: &gtk::Widget) -> i32 {
@@ -162,18 +173,18 @@ impl Row {
         text.append(&title);
         text.append(&detail);
         let (room, badge) = (caption("", "detail"), caption("", "word"));
-        let offer = gtk::Button::builder()
-            .focusable(false)
-            .halign(gtk::Align::Start)
-            .valign(gtk::Align::Center)
-            .build();
-        offer.add_css_class("flat");
+        let (offer, remove) = (flat(), flat());
+        let offers = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        offers.set_halign(gtk::Align::Start);
+        offers.set_valign(gtk::Align::Center);
+        offers.append(&offer);
+        offers.append(&remove);
         let parts = gtk::Box::new(gtk::Orientation::Horizontal, GAP);
         parts.append(&boxed);
         parts.append(&found.root);
         parts.append(&picture.root);
         parts.append(&text);
-        parts.append(&offer);
+        parts.append(&offers);
         parts.append(&room);
         parts.append(&badge);
         let line = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -197,7 +208,9 @@ impl Row {
             name,
             from,
             detail,
+            offers,
             offer,
+            remove,
             room,
             badge,
         }
@@ -217,17 +230,18 @@ impl Row {
             label.set_wrap(grows);
             label.set_lines(if grows { LINES } else { 1 });
         }
-        let under = self.offer.parent().as_ref() == Some(self.text.upcast_ref());
+        let under = self.offers.parent().as_ref() == Some(self.text.upcast_ref());
         match (under, room.is_some()) {
             (false, true) => {
-                self.parts.remove(&self.offer);
-                self.offer.set_margin_top(4);
-                self.text.append(&self.offer);
+                self.parts.remove(&self.offers);
+                self.offers.set_margin_top(4);
+                self.text.append(&self.offers);
             }
             (true, false) => {
-                self.text.remove(&self.offer);
-                self.offer.set_margin_top(0);
-                self.parts.insert_child_after(&self.offer, Some(&self.text));
+                self.text.remove(&self.offers);
+                self.offers.set_margin_top(0);
+                self.parts
+                    .insert_child_after(&self.offers, Some(&self.text));
             }
             _ => {}
         }
@@ -237,6 +251,7 @@ impl Row {
             room - EDGES - others.map(|part| wide(&part) + GAP).sum::<i32>()
         });
         stack(&self.title, 8, left);
+        stack(&self.offers, 8, left);
     }
 
     fn mark(&self, did: Option<&Did>) {
@@ -272,10 +287,12 @@ impl Row {
         };
         say(&self.badge, if dated { "" } else { &badge });
         let ended = did.filter(|did| did.outcome != Outcome::Running);
-        let offers = ended.and_then(|_| entry.actions().into_iter().next());
-        self.offer.set_visible(offers.is_some());
-        if let Some(offers) = offers {
-            self.offer.set_label(&offers.label);
+        let offers = ended.map(|_| entry.actions()).unwrap_or_default();
+        self.offers.set_visible(!offers.is_empty());
+        for (at, button) in [&self.offer, &self.remove].into_iter().enumerate() {
+            let offered = offers.get(at);
+            button.set_visible(offered.is_some());
+            button.set_label(offered.map_or("", |offered| offered.label.as_str()));
         }
         match shows.ruled {
             true => self.line.add_css_class("ruled"),
