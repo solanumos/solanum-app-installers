@@ -198,8 +198,14 @@ fn changed(work: &Work, run: Run, there: impl Fn(&Versions) -> bool) -> Result<(
     checked(work, &run)?;
     match apt(work, run, &mut Vec::new()) {
         Err(Trouble::Failed(why)) if there(&installed()) => {
+            let half = half();
             let other = "This change is done, but something else isn't: %s";
-            say(Kind::Warn, &t(other, &[&why]));
+            let still = "This change is done, but %s is still half set up";
+            let warning = match half.is_empty() {
+                true => t(other, &[&why]),
+                false => t(still, &[&listed(&half)]),
+            };
+            say(Kind::Warn, &warning);
         }
         done => done?,
     }
