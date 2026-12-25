@@ -12,9 +12,12 @@ use solanum_common::words::t;
 use super::details::Text;
 use super::pages::{Notice, Over, Pages, Zone};
 use super::running;
-use super::text::{beating, bold, cut, dim, flip, pad, tail, wide, wrap};
+use super::text::{beating, bold, cut, dim, flip, heading, pad, tail, wide, wrap};
 
 const APART: &str = "   ";
+const SPARE: [&str; 3] = ["Up Down", "Tab", "Right"];
+const GUTTER: usize = 2;
+const TALL: usize = 14;
 const SIDE: usize = 18;
 const SIDE_MOST: usize = 28;
 const WIDE: usize = 120;
@@ -30,24 +33,39 @@ fn put(frame: &mut Frame, lines: Lines, at: [usize; 4]) {
     frame.render_widget(Paragraph::new(lines), room);
 }
 
-fn hinted(hints: &[Hint], width: usize) -> Lines {
-    let mut lines: Lines = vec![Line::default()];
+fn keyed(hints: &[Hint]) -> Line<'static> {
+    let mut line = Line::default();
     for (keys, word) in hints {
-        let keys = keys.replace('_', " ");
-        let word = match keys.is_empty() || word.is_empty() {
-            true => word.to_string(),
-            false => format!(" {word}"),
-        };
-        let used = lines.last().map_or(0, Line::width);
-        if used > 0 && used + APART.len() + wide(&keys) + wide(&word) > width {
-            lines.push(Line::default());
+        if !line.spans.is_empty() {
+            line.push_span(Span::raw(APART));
         }
-        if let Some(line) = lines.last_mut() {
-            if !line.spans.is_empty() {
-                line.push_span(Span::raw(APART));
-            }
-            line.extend([Span::raw(keys), dim(word)]);
+        line.push_span(Span::raw(keys.replace('_', " ")));
+        line.push_span(dim(format!(" {word}")));
+    }
+    line
+}
+
+fn hinted(mut hints: Vec<Hint>, width: usize) -> Lines {
+    let leaves = keyed(hints.pop().as_slice());
+    let end = leaves.width() + APART.len();
+    for spare in SPARE {
+        if keyed(&hints).width() + end > width {
+            hints.retain(|(keys, _)| *keys != spare);
         }
+    }
+    let (mut lines, mut row) = (Lines::new(), Vec::new());
+    for hint in hints {
+        row.push(hint);
+        if row.len() > 1 && keyed(&row).width() + end > width {
+            let next = row.split_off(row.len() - 1);
+            lines.push(keyed(&std::mem::replace(&mut row, next)));
+        }
+    }
+    lines.push(keyed(&row));
+    if let Some(line) = lines.last_mut() {
+        let blank = width.saturating_sub(line.width() + leaves.width());
+        line.push_span(Span::raw(" ".repeat(blank)));
+        line.extend(leaves.spans);
     }
     lines
 }
@@ -100,7 +118,7 @@ impl Pages {
             | Over::Keys(dialog) => (dialog.draw(width, room), dialog.hints()),
             Over::Form(form) => (form.draw(width), form.hints()),
         };
-        foot.extend(hinted(&hints, width));
+        foot.extend(hinted(hints, width));
         let top = height.saturating_sub(foot.len());
         put(frame, lines, [0, 0, width, top]);
         put(frame, foot, [0, top, width, height - top]);
@@ -123,9 +141,14 @@ impl Pages {
         let top = height.saturating_sub(foot.len());
         let body = width.saturating_sub(side + 2 + pane);
         let gap = usize::from(pane > 0);
-        put(frame, self.side(side, top), [0, 0, side, top]);
+        let (names, here) = self.side(side, top);
+        put(frame, names, [0, 0, side, top]);
         let wall = |_| Line::from(dim("│"));
-        put(frame, (0..top).map(wall).collect(), [side, 0, 1, top]);
+        let edge = (0..top).map(|line| match here == Some(line) {
+            true => Line::raw("▌"),
+            false => wall(line),
+        });
+        put(frame, edge.collect(), [side, 0, 1, top]);
         let lines = self.body(body - gap, top);
         put(frame, lines, [side + 2, 0, body, top]);
         if pane > 0 {
@@ -137,10 +160,20 @@ impl Pages {
         put(frame, foot, [0, top, width, height - top]);
     }
 
-    fn side(&self, width: usize, height: usize) -> Lines {
+    fn side(&self, width: usize, height: usize) -> (Lines, Option<usize>) {
         let mut lines = vec![Line::from(bold(t("Software", &[]))), Line::default()];
         let held = self.zone == Zone::Pages;
+        let (mut here, mut group) = (None, String::new());
         for page in Page::ALL {
+            if height >= TALL && page.group() != group {
+                if !group.is_empty() {
+                    lines.push(Line::default());
+                }
+                group = page.group();
+                let mut heading = heading(&group, width.saturating_sub(GUTTER + 1));
+                heading.spans.insert(0, Span::raw(" ".repeat(GUTTER)));
+                lines.push(heading);
+            }
             let word = match page {
                 Page::Running => self.desk.word(),
                 _ => String::new(),
@@ -148,22 +181,22 @@ impl Pages {
             let room = width.saturating_sub(3 + wide(&word) + usize::from(!word.is_empty()));
             let label = cut(&page.label(), room);
             let current = self.desk.page == page && (held || !self.desk.searching());
+            if current && !held {
+                here = Some(lines.len());
+            }
             lines.push(match (current, held) {
                 (true, true) => {
                     let label = pad(&format!(" {label}"), width.saturating_sub(1));
                     Line::from(vec![Span::raw(">"), flip(label)])
                 }
                 (true, _) => {
-                    Line::from(vec![Span::raw("> "), bold(label), dim(format!(" {word}"))])
+                    Line::from(vec![Span::raw("  "), bold(label), dim(format!(" {word}"))])
                 }
-                (false, _) => Line::from(vec![
-                    Span::raw(format!("  {label}")),
-                    dim(format!(" {word}")),
-                ]),
+                (false, _) => Line::from(dim(format!("  {label} {word}"))),
             });
         }
         lines.truncate(height);
-        lines
+        (lines, here)
     }
 
     fn title(&self, title: &str, place: String, width: usize) -> Line<'static> {
@@ -264,7 +297,6 @@ impl Pages {
             if self.list.current().is_some() {
                 hints.push(("Right", t("more", &[])));
             }
-            hints.push(("", t("type to search", &[])));
         }
         hints.push(("Tab", t("next", &[])));
         if self.zone != Zone::Search {
@@ -288,7 +320,7 @@ impl Pages {
             lines.extend(noticed(notice, self.beat, width));
         }
         lines.extend(self.marks(width));
-        lines.extend(hinted(&self.hints(), width));
+        lines.extend(hinted(self.hints(), width));
         lines
     }
 }
