@@ -61,7 +61,7 @@ impl Row {
             detail: if fails { String::new() } else { face.detail },
             badge: if owned { face.room } else { face.badge },
             fails,
-            even: matches!(entry, Entry::Item(item) if item.app()),
+            even: matches!(entry, Entry::Item(item) if item.name != item.key.id),
         }
     }
 
