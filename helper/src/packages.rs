@@ -22,7 +22,8 @@ pub const STATE: &str = "/var/lib/solanum/software";
 const REFRESHED: &str = "refreshed";
 const FRESH: Duration = Duration::from_secs(60 * 60);
 const FORMAT: &str = "${Package}\t${db:Status-Status}\t${Version}\n";
-const STATES: &str = "${db:Status-Eflag} ${db:Status-Want} ${db:Status-Status} ${binary:Package}\n";
+const STATES: &str =
+    "${db:Status-Eflag} ${db:Status-Want} ${db:Status-Status} ${binary:Package}=${Version}\n";
 const HALF: u64 = 50;
 const PARTLY: &str = "W: Some index files failed to download";
 const BROKE: &str = "Sub-process /usr/bin/dpkg returned an error";
@@ -60,7 +61,9 @@ pub fn damaged() -> Vec<String> {
             .next()
             .filter(|_| broken && matches!(wanted, "install" | "hold"))
     });
-    names.map(str::to_string).collect()
+    names
+        .map(|name| name.trim_end_matches('=').to_string())
+        .collect()
 }
 
 fn broke(ending: &Ending) -> Option<String> {
