@@ -158,6 +158,7 @@ impl Database {
 
     fn saved(&self) -> Option<String> {
         if let Some(own) = read(&self.secret("")) {
+            self.share(&own);
             return Some(own);
         }
         let shared = read(&self.shared(""))?;
@@ -168,6 +169,17 @@ impl Database {
             log::warn(format_args!("{trouble}"));
         }
         Some(shared)
+    }
+
+    fn share(&self, password: &str) {
+        let path = self.shared("");
+        if !alone() || read(&path).is_some() {
+            return;
+        }
+        let text = format!("{password}\n");
+        if let Err(error) = solanum_common::fs::install(&path, text.as_bytes(), 0o600) {
+            log::warn(format_args!("{} can't be saved: {error}", path.display()));
+        }
     }
 
     fn keep(&self, suffix: &str, text: &str, mode: u32) -> Result<(), Trouble> {
@@ -193,6 +205,7 @@ impl Database {
         }
         let fresh = password().map_err(|error| t("No password can be made: %s", &[&error]))?;
         self.keep("", &format!("{fresh}\n"), 0o600)?;
+        self.share(&fresh);
         Ok(fresh)
     }
 
