@@ -179,7 +179,12 @@ label.letter {
 }
 
 listview.rows > row:selected box.line {
-  box-shadow: inset 0 0 0 1px var(--fg-2);
+  background-color: var(--dim);
+  box-shadow: inset 4px 0 0 0 var(--accent);
+}
+
+listview.rows > row:selected box.line:dir(rtl) {
+  box-shadow: inset -4px 0 0 0 var(--accent);
 }
 
 listview.rows box.line:hover {
