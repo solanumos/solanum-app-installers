@@ -262,11 +262,13 @@ box.job > progressbar > trough > progress {
   min-height: 4px;
 }
 
-box.job > box.output {
+box.job > box.output,
+box.job > box.again {
   padding: 8px 16px;
 }
 
-box.job.still > box.output {
+box.job.still > box.output,
+box.job > box.again {
   box-shadow: inset 0 1px 0 0 var(--line);
 }
 

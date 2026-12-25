@@ -61,21 +61,27 @@ impl Running {
         command.set_wrap(true);
         exact(&command);
         command.set_hexpand(true);
-        let again = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        again.append(&prompt);
-        again.append(&command);
-        again.set_direction(gtk::TextDirection::Ltr);
+        let typed_in = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        typed_in.append(&prompt);
+        typed_in.append(&command);
+        typed_in.set_direction(gtk::TextDirection::Ltr);
+        let heading = caption(&t("In a terminal", &[]), "heading");
+        heading.set_valign(gtk::Align::Center);
+        let again = gtk::Box::new(gtk::Orientation::Horizontal, 16);
+        again.add_css_class("again");
+        again.append(&heading);
+        again.append(&typed_in);
         [&log, &last, &prompt, &command].into_iter().for_each(typed);
         let output = gtk::Box::new(gtk::Orientation::Vertical, 0);
         output.add_css_class("output");
         output.append(&log);
         output.append(&last);
-        output.append(&again);
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
         root.add_css_class("job");
         root.append(&head);
         root.append(&bar);
         root.append(&output);
+        root.append(&again);
         Running {
             root,
             stop,
@@ -116,8 +122,11 @@ impl Running {
         say(&self.last, &last);
         let command = job.command().filter(|_| job.over());
         self.again.set_visible(command.is_some());
-        self.output
-            .set_visible(command.is_some() || !last.is_empty());
+        self.output.set_visible(!last.is_empty());
+        match job.ok() {
+            true => self.last.add_css_class("soft"),
+            false => self.last.remove_css_class("soft"),
+        }
         self.command.set_text(&command.unwrap_or_default());
     }
 
