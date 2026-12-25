@@ -25,6 +25,7 @@ struct Row {
     detail: String,
     badge: String,
     fails: bool,
+    even: bool,
 }
 
 impl Row {
@@ -49,6 +50,7 @@ impl Row {
             detail: if fails { String::new() } else { face.detail },
             badge: if owned { face.room } else { face.badge },
             fails,
+            even: matches!(entry, Entry::Item(_)),
         }
     }
 
@@ -58,7 +60,10 @@ impl Row {
             badge => badge + 2,
         };
         let name = cut(&self.name, room.saturating_sub(badge));
-        let column = wide(&name).max(NAME.min(room * 2 / 5));
+        let column = match self.even {
+            true => NAME.min(room * 9 / 20),
+            false => wide(&name).max(NAME.min(room * 9 / 20)),
+        };
         let left = room.saturating_sub(badge + column + 2);
         match self.detail.is_empty() || left < LEAST {
             true => name,
