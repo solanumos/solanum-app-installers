@@ -7,7 +7,8 @@ use solanum_common::words::t;
 
 use super::text::{cut, dim, flip, heading, pad, tag, wide, wrap};
 
-const NAME: usize = 34;
+const NAME: usize = 18;
+const NAME_MOST: usize = 34;
 const LEAST: usize = 10;
 const GUTTER: usize = 2;
 const UNDER: usize = 10;
@@ -15,6 +16,7 @@ const UNDER: usize = 10;
 #[derive(Default)]
 pub struct List {
     entries: Vec<Entry>,
+    names: usize,
     at: Option<usize>,
     top: usize,
 }
@@ -26,6 +28,15 @@ struct Row {
     badge: String,
     fails: bool,
     even: bool,
+}
+
+fn named(entry: &Entry) -> usize {
+    match entry {
+        Entry::Item(item) => wide(&item.name),
+        Entry::Site(site) => wide(&site.name),
+        Entry::Did(did) => wide(&did.label()),
+        _ => 0,
+    }
 }
 
 impl Row {
@@ -50,19 +61,23 @@ impl Row {
             detail: if fails { String::new() } else { face.detail },
             badge: if owned { face.room } else { face.badge },
             fails,
-            even: matches!(entry, Entry::Item(_)),
+            even: matches!(entry, Entry::Item(item) if item.app()),
         }
     }
 
-    fn name(&self, room: usize) -> String {
+    fn name(&self, room: usize, names: usize) -> String {
         let badge = match wide(&self.badge) {
             0 => 0,
             badge => badge + 2,
         };
         let name = cut(&self.name, room.saturating_sub(badge));
+        let column = match names <= room * 9 / 20 {
+            true => names.max(NAME),
+            false => (room / 3).clamp(NAME, NAME_MOST),
+        };
         let column = match self.even {
-            true => NAME.min(room * 9 / 20),
-            false => wide(&name).max(NAME.min(room * 9 / 20)),
+            true => column,
+            false => wide(&name).max(column),
         };
         let left = room.saturating_sub(badge + column + 2);
         match self.detail.is_empty() || left < LEAST {
@@ -71,9 +86,9 @@ impl Row {
         }
     }
 
-    fn line(&self, current: bool, held: bool, width: usize) -> Line<'static> {
+    fn line(&self, current: bool, held: bool, width: usize, names: usize) -> Line<'static> {
         let room = width.saturating_sub(GUTTER + 1 + wide(&self.mark));
-        let name = self.name(room);
+        let name = self.name(room, names);
         let badge = cut(&self.badge, room);
         let left = room.saturating_sub(wide(&name) + wide(&badge));
         let apart = if badge.is_empty() { 2 } else { 4 };
@@ -112,6 +127,7 @@ fn under(entry: &Entry, width: usize) -> Vec<String> {
 impl List {
     pub fn fill(&mut self, entries: Vec<Entry>, aim: &Aim) {
         self.at = aim.place(&entries).or_else(|| near(&entries, 0, true));
+        self.names = entries.iter().map(named).max().unwrap_or(0);
         retire(std::mem::replace(&mut self.entries, entries));
     }
 
@@ -171,7 +187,7 @@ impl List {
             _ => {}
         }
         let current = self.at == Some(at);
-        let first = Row::of(entry, desk).line(current, held, width);
+        let first = Row::of(entry, desk).line(current, held, width, self.names);
         let start = " ".repeat(UNDER);
         let under = under(entry, width).into_iter();
         let under = under.map(|line| Line::from(dim(format!("{start}{line}"))));
