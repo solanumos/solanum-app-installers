@@ -38,6 +38,8 @@ pub struct Did {
     pub when: u64,
     #[serde(skip)]
     pub opens: String,
+    #[serde(skip)]
+    pub half: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -82,6 +84,7 @@ impl Did {
             notes: Vec::new(),
             when: 0,
             opens: String::new(),
+            half: false,
         }
     }
 
@@ -100,6 +103,7 @@ impl Did {
             notes: piece.notes.clone(),
             when: 0,
             opens: String::new(),
+            half: false,
         }
     }
 
@@ -137,10 +141,8 @@ impl Did {
         Change::parse(&self.change).filter(|_| undone)
     }
 
-    pub(crate) fn installed(&self) -> Option<Change> {
-        let done = self.outcome == Outcome::Done;
-        let change = Change::parse(&self.change).filter(|_| done);
-        change.filter(|change| change.act == Act::Install)
+    pub(crate) fn installs(&self) -> Option<Change> {
+        Change::parse(&self.change).filter(|change| change.act == Act::Install)
     }
 
     pub fn again(&self) -> Option<String> {

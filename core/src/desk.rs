@@ -214,6 +214,7 @@ impl Desk {
         let undated = Did {
             when: 0,
             opens: String::new(),
+            half: false,
             ..did.clone()
         };
         let ours = |job: &&Job| {

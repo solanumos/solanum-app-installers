@@ -12,7 +12,7 @@ use solanum_common::{log, run};
 use crate::catalogue::{App, Source};
 use crate::change::{Act, Change, Key, Kind};
 use crate::engine::{Engine, Ports};
-use crate::history::{self, Past};
+use crate::history::{self, Outcome, Past};
 use crate::items::{Details, Entry};
 use crate::job::{Job, Named};
 use crate::lists::View;
@@ -364,11 +364,15 @@ impl Worker {
     fn past(&self) -> Vec<Past> {
         let mut all = history::read();
         for did in all.iter_mut().flat_map(|past| &mut past.did) {
-            let item = did
-                .installed()
-                .and_then(|change| self.store.item(&change.key));
-            let whole = item.filter(|item| !item.half);
-            did.opens = whole.map(|item| item.opens).unwrap_or_default();
+            let change = did.installs();
+            let Some(item) = change.and_then(|change| self.store.item(&change.key)) else {
+                continue;
+            };
+            match did.outcome {
+                Outcome::Done if !item.half => did.opens = item.opens,
+                Outcome::Failed => did.half = item.half && item.acts().contains(&Act::Remove),
+                _ => {}
+            }
         }
         all
     }
