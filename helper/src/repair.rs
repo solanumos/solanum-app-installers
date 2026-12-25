@@ -78,10 +78,14 @@ fn fixed(work: &Work) -> Result<bool, Trouble> {
     if damaged.is_empty() {
         return Ok(done);
     }
-    let mut again = FIX.to_vec();
-    again.extend(["--no-remove", "--reinstall"]);
-    again.extend(damaged.iter().map(String::as_str));
-    Ok(ran("apt-get", &again))
+    let unpacked = |names: Vec<&str>| {
+        let mut again = FIX.to_vec();
+        again.extend(["--no-remove", "--reinstall"]);
+        again.extend(names);
+        ran("apt-get", &again)
+    };
+    let named = damaged.iter().filter_map(|name| name.split('=').next());
+    Ok(unpacked(named.collect()) || unpacked(damaged.iter().map(String::as_str).collect()))
 }
 
 pub fn finish(work: &Work) -> Result<(), Trouble> {
