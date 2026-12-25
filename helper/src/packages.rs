@@ -163,11 +163,7 @@ pub fn refresh(work: &Work) -> Result<(), Trouble> {
         done = apt(work, Run::new().update(), &mut said);
     }
     match done {
-        Ok(()) if said.iter().any(|line| line.starts_with(PARTLY)) => {
-            let partly =
-                "Some lists of packages can't be fetched, so this uses the ones from before";
-            say(Kind::Warn, &t(partly, &[]));
-        }
+        Ok(()) if said.iter().any(|line| line.starts_with(PARTLY)) => {}
         Ok(()) => keep(REFRESHED, ""),
         Err(Trouble::Stopped) => return Err(Trouble::Stopped),
         Err(Trouble::Failed(why)) => {
