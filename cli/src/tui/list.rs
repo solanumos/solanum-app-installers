@@ -80,9 +80,12 @@ impl Row {
             false => wide(&name).max(column),
         };
         let left = room.saturating_sub(badge + column + 2);
-        match self.detail.is_empty() || left < LEAST {
-            true => name,
-            false => pad(&name, column),
+        if self.detail.is_empty() || left < LEAST {
+            return name;
+        }
+        match name.split_once(" (") {
+            Some((short, _)) if wide(&name) > column => pad(short, column),
+            _ => pad(&name, column),
         }
     }
 
