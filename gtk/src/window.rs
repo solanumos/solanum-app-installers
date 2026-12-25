@@ -541,8 +541,17 @@ impl Window {
             _ if focus.as_ref().is_some_and(|focus| focus.is::<gtk::Label>()) => {
                 vec![("Ctrl C", t("copy", &[]))]
             }
-            _ if focus.is_some() => vec![("Enter", t("press", &[]))],
-            _ => Vec::new(),
+            _ => match focus.and_downcast::<gtk::Button>() {
+                Some(button) => {
+                    let word = match button.label() {
+                        Some(label) => keys::small(&label),
+                        None if button.has_css_class("link") => t("open", &[]),
+                        None => t("next screenshot", &[]),
+                    };
+                    vec![("Enter", word)]
+                }
+                None => Vec::new(),
+            },
         };
         let told = entry.is_some_and(|entry| !matches!(entry, Entry::Did(_)));
         match self.list.held() {
