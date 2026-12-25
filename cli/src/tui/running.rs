@@ -3,7 +3,7 @@ use software_core::job::Job;
 use solanum_common::status::Status;
 use solanum_common::words::t;
 
-use super::text::{beating, bold, console, cut, dim, flip, pad, wide};
+use super::text::{beating, bold, console, cut, dim, flip, pad, wide, wrap};
 
 const LEAST: usize = 10;
 const MOST: usize = 40;
@@ -58,6 +58,11 @@ pub fn head(job: &Job, beat: bool, width: usize, room: usize) -> Vec<Line<'stati
             false => job.doing(),
         };
         lines.push(Line::from(format!("  {}", cut(&doing, inner))));
+    }
+    if let Some(why) = job.why() {
+        let why = wrap(why, inner).into_iter();
+        lines.extend(why.map(|line| Line::from(format!("  {line}"))));
+        lines.truncate(room.max(1));
     }
     let left = room.saturating_sub(lines.len());
     let output = job.last(left).into_iter();
