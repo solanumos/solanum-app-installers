@@ -55,7 +55,7 @@ fn main() -> ExitCode {
         )
         .verb(
             "sources",
-            &format!("flathub|repository:{NAME}"),
+            &format!("flathub|debian|repository:{NAME}"),
             sources::add,
         )
         .describe(

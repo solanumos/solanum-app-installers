@@ -109,8 +109,8 @@ impl Store {
 
     fn debian(&self) -> Vec<Entry> {
         if self.debian.is_empty() {
-            let waiting = "Debian's list of apps isn't here yet. It comes with the next update of the packages";
-            return vec![Entry::note(&t(waiting, &[]))];
+            let waiting = "Debian's list of apps isn't on this computer yet";
+            return vec![button(Press::FetchDebian, "Fetch the list", waiting, "")];
         }
         let mut seen = HashSet::new();
         let mut found: Vec<_> = self
@@ -209,6 +209,10 @@ impl Store {
         });
         let mut entries: Vec<Entry> = only_installed.into_iter().collect();
         entries.extend(self.trouble());
+        if self.problem.is_none() && !view.only_installed && !self.packages.listed() {
+            let waiting = "Only what's installed shows until then";
+            entries.push(button(Press::FetchDebian, "Fetch the list", waiting, ""));
+        }
         let all = self.packages.all.iter();
         let shown = all.filter(|found| found.installed || !view.only_installed);
         entries.extend(shown.map(|found| Entry::Item(self.package_item(found))));

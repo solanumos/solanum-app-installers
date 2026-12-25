@@ -31,6 +31,7 @@ pub enum Setting {
     Engine(Engine),
     Ports(Ports),
     Flathub,
+    Debian,
     Vendor(String),
 }
 
@@ -131,6 +132,7 @@ impl Setting {
             Setting::Engine(engine) => ["engine", engine.word()],
             Setting::Ports(ports) => ["docker-ports", ports.word()],
             Setting::Flathub => ["sources", "flathub"],
+            Setting::Debian => ["sources", "debian"],
             Setting::Vendor(name) => {
                 return vec!["sources".to_string(), format!("repository:{name}")];
             }

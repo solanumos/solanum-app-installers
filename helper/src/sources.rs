@@ -8,6 +8,7 @@ use crate::work::{Done, Work, apt_free, attempt, hold, say};
 use crate::{flathub, packages, vendors};
 
 const REPOSITORY: &str = "repository:";
+const DEBIAN: &str = "debian";
 
 pub fn ready(work: &Work, names: &[String]) -> Result<(), Trouble> {
     for name in names {
@@ -63,12 +64,27 @@ fn repository(work: &Work, name: &str) -> Result<(), Trouble> {
     Ok(())
 }
 
+fn debian(work: &Work) -> Result<(), Trouble> {
+    apt_free()?;
+    packages::stale();
+    packages::refresh(work)?;
+    let gone = "Debian's lists can't be fetched. Check the network, then try again";
+    match packages::fresh() {
+        true => say(Kind::Ok, &t("Debian's lists are here", &[])),
+        false => return Err(Trouble::Failed(t(gone, &[]))),
+    }
+    Ok(())
+}
+
 pub fn add(call: &Call) -> Done {
     attempt(|| {
         let work = Work::new(None, 1);
         let _held = hold()?;
         if let Some(name) = call.args[0].strip_prefix(REPOSITORY) {
             return repository(&work, name);
+        }
+        if call.args[0] == DEBIAN {
+            return debian(&work);
         }
         flathub::add(&work)?;
         flathub::fetch(&work)?;

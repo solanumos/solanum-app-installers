@@ -106,6 +106,7 @@ impl Press {
         match self {
             Press::AddFlathub => action("Add", Does::Set(Setting::Flathub)).asks(t(flathub, &[])),
             Press::FetchFlathub => action("Fetch", Does::Set(Setting::Flathub)),
+            Press::FetchDebian => action("Fetch", Does::Set(Setting::Debian)),
             Press::AddSite => action("Add", Does::AddSite),
             Press::OnlyInstalled(on) => action(switch(on), Does::OnlyInstalled(on)),
             Press::LargestFirst(on) => action(switch(on), Does::LargestFirst(on)),
