@@ -25,13 +25,6 @@ pub struct Store {
     of_flatpak: HashMap<String, usize>,
 }
 
-fn from(package: &Package) -> String {
-    match package.origin.as_str() {
-        "" => t("A package file", &[]),
-        origin => origin.to_string(),
-    }
-}
-
 fn places(described: &[Described]) -> HashMap<String, usize> {
     let mut places = HashMap::new();
     for (at, described) in described.iter().enumerate() {
@@ -208,7 +201,7 @@ impl Store {
             key: Key::new(Kind::Package, &package.name),
             name: package.name.clone(),
             detail: package.summary.clone(),
-            from: from(package),
+            from: package.origin.clone(),
             group: String::new(),
             installed: package.installed,
             half: package.half,
