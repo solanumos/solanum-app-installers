@@ -219,7 +219,7 @@ pub fn read() -> Vec<Past> {
 
 pub fn nothing() -> String {
     let none = match kept() {
-        Ok(_) => "Nothing was installed or removed yet",
+        Ok(_) => "Nothing has been installed or removed yet",
         Err(_) => {
             "The history can't be read. The next change begins a new one, and the old file stays beside it"
         }
