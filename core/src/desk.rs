@@ -168,7 +168,7 @@ impl Desk {
             ),
             _ => (
                 "Search",
-                "Apps first, then Flathub, then Debian packages, at most 200 of each",
+                "Apps first, then Debian packages, at most 200 of each",
             ),
         };
         (t(title, &[]), t(help, &[]))
