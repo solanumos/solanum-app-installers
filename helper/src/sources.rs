@@ -1,3 +1,4 @@
+use software_core::appstream;
 use software_core::follow::Trouble;
 use software_core::sizes::listed;
 use solanum_common::events::Kind;
@@ -69,7 +70,7 @@ fn debian(work: &Work) -> Result<(), Trouble> {
     packages::stale();
     packages::refresh(work)?;
     let gone = "Debian's lists can't be fetched. Check the network, then try again";
-    match packages::fresh() {
+    match packages::fresh() || appstream::listed() {
         true => say(Kind::Ok, &t("Debian's lists are here", &[])),
         false => return Err(Trouble::Failed(t(gone, &[]))),
     }
