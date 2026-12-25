@@ -12,6 +12,7 @@ use crate::{flatpak, vendors};
 
 const DEBIAN: &str = "Debian";
 const FLATHUB: &str = "Flathub";
+const SPARE: u64 = 100_000_000;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Preview {
@@ -88,6 +89,12 @@ pub fn refusal(names: &[String]) -> String {
     )
 }
 
+fn free() -> Option<u64> {
+    let mut disk: libc::statvfs = unsafe { std::mem::zeroed() };
+    let done = unsafe { libc::statvfs(c"/".as_ptr(), &mut disk) } == 0;
+    (done && disk.f_blocks > 0).then(|| disk.f_bavail * disk.f_frsize)
+}
+
 impl Preview {
     fn sets_up(&mut self, kit: &Kit) {
         let services = kit.services().into_iter();
@@ -133,7 +140,17 @@ impl Preview {
 
     pub fn refused(&self) -> Option<String> {
         let kept = &self.plan.kept;
-        (!kept.is_empty()).then(|| refusal(kept))
+        match kept.is_empty() {
+            true => self.tight(),
+            false => Some(refusal(kept)),
+        }
+    }
+
+    fn tight(&self) -> Option<String> {
+        let needs = self.plan.download + self.plan.space.max(0) as u64;
+        let free = free().filter(|free| needs > 0 && *free < needs + SPARE)?;
+        let little = "This needs %s, and only %s is free, so nothing changed. Make some room, then try again";
+        Some(t(little, &[&size(needs), &size(free)]))
     }
 
     pub fn question(&self) -> Option<String> {
