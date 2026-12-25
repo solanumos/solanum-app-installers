@@ -16,6 +16,7 @@ pub struct Running {
     pub stop: gtk::Button,
     found: Found,
     title: gtk::Label,
+    why: gtk::Label,
     percent: gtk::Label,
     bar: gtk::ProgressBar,
     log: gtk::Label,
@@ -36,10 +37,16 @@ impl Running {
     pub fn new() -> Running {
         let found = Found::new();
         found.root.set_valign(gtk::Align::Center);
-        let title = caption("", "label");
-        title.set_wrap(true);
-        title.set_wrap_mode(gtk::pango::WrapMode::WordChar);
-        title.set_hexpand(true);
+        let (title, why) = (caption("", "label"), caption("", "about"));
+        let text = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        text.add_css_class("text");
+        text.set_hexpand(true);
+        text.set_valign(gtk::Align::Center);
+        for label in [&title, &why] {
+            label.set_wrap(true);
+            label.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+            text.append(label);
+        }
         let percent = caption("", "detail");
         let stop = gtk::Button::with_label(&t("Stop", &[]));
         stop.add_css_class("flat");
@@ -47,7 +54,7 @@ impl Running {
         let head = gtk::Box::new(gtk::Orientation::Horizontal, 16);
         head.add_css_class("head");
         head.append(&found.root);
-        head.append(&title);
+        head.append(&text);
         head.append(&percent);
         head.append(&stop);
         let bar = gtk::ProgressBar::new();
@@ -87,6 +94,7 @@ impl Running {
             stop,
             found,
             title,
+            why,
             percent,
             bar,
             log,
@@ -136,8 +144,14 @@ impl Running {
             false if job.pieces.is_empty() => (Status::Running, job.doing()),
             false => (Status::Running, job.title()),
         };
+        let why = job.why().unwrap_or_default();
         self.found.show(status);
+        self.found.root.set_valign(match why.is_empty() {
+            true => gtk::Align::Center,
+            false => gtk::Align::Start,
+        });
         self.title.set_text(&title);
+        say(&self.why, why);
         let waits = job.stopping && !job.over();
         let stop = if waits { "Stopping" } else { "Stop" };
         self.stop.set_label(&t(stop, &[]));
@@ -147,7 +161,11 @@ impl Running {
         self.say(job);
         if self.working.replace(!job.over()) && job.over() && self.root.is_mapped() {
             let how = gtk::AccessibleAnnouncementPriority::High;
-            self.root.announce(&title, how);
+            let told = match why.is_empty() {
+                true => title,
+                false => format!("{title}. {why}"),
+            };
+            self.root.announce(&told, how);
         }
     }
 }

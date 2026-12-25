@@ -138,6 +138,8 @@ listview.rows label.help,
 box.content > label.help,
 box.pane label.help,
 box.pane label.about,
+box.job label.label,
+box.job label.about,
 box.lone label.about {
   line-height: 15pt;
 }
@@ -160,12 +162,16 @@ listview.rows box.found:dir(rtl) {
   margin: 1px 0 3px -16px;
 }
 
+box.job box.text {
+  margin: 4px 0;
+}
+
 box.job box.found {
-  margin: 0 -16px 0 0;
+  margin: 4px -16px 4px 0;
 }
 
 box.job box.found:dir(rtl) {
-  margin: 0 0 0 -16px;
+  margin: 4px 0 4px -16px;
 }
 
 listview.rows label.label,

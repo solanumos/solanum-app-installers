@@ -161,6 +161,12 @@ impl Job {
         Some(said.map_or_else(|| ending.to_string(), str::to_string))
     }
 
+    pub fn why(&self) -> Option<&str> {
+        let failed = |piece: &&Piece| piece.status == Status::Fail;
+        let piece = self.pieces.iter().find(failed)?;
+        piece.why().filter(|_| self.failed && self.over())
+    }
+
     pub fn title(&self) -> String {
         match self.current() {
             Some(piece) => piece.change.act.doing(&piece.name),
