@@ -85,6 +85,7 @@ fn told(work: &Work, mut preview: Preview, said: &mut Vec<String>) -> Result<boo
             return Err(refusal(&refused).into());
         }
     }
+    preview.missing.clear();
     if !said.is_empty() {
         preview.vendors.clear();
     }

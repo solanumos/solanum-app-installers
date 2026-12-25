@@ -24,6 +24,7 @@ pub struct Preview {
     pub yours: bool,
     pub services: Vec<String>,
     pub circles: Vec<String>,
+    pub missing: Vec<String>,
 }
 
 fn source(key: &Key) -> &'static str {
@@ -135,6 +136,11 @@ impl Preview {
         }
         wish.remove.retain(|names| !names.is_empty());
         preview.plan = Plan::make(&wish)?;
+        if preview.vendors.is_empty() && preview.releases.is_empty() {
+            let unknown = preview.plan.unknown.iter();
+            let wanted = unknown.filter(|name| wish.install.contains(name));
+            preview.missing = wanted.cloned().collect();
+        }
         Ok(preview)
     }
 
@@ -219,6 +225,10 @@ impl Preview {
             said(&plan.brings, "Brings what it needs: %s"),
             said(&self.services, "Runs from now on, also after a restart: %s"),
             self.joins(),
+            said(
+                &self.missing,
+                "The lists on this computer don't have %s, so what it brings isn't known yet",
+            ),
             said(&plan.with, "Also removes %s"),
             said(&plan.freed, "Also removes what nothing else needs: %s"),
             said(&plan.stays, "Leaves %s, since something else needs it"),
