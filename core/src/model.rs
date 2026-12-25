@@ -307,7 +307,7 @@ impl Worker {
         let store = &self.store;
         let told = match ask {
             Ask::Read => {
-                (self.tell)(Told::Past(history::read()));
+                (self.tell)(Told::Past(self.past()));
                 self.store = Store::read();
                 (self.tell)(Told::Past(self.past()));
                 Told::Read(self.store.problem.clone())
@@ -465,7 +465,7 @@ impl Worker {
         if !more {
             locked(&self.running).take();
         }
-        (self.tell)(Told::Past(history::read()));
+        (self.tell)(Told::Past(self.past()));
         (self.tell)(Told::Over(job));
         self.not_run(left);
         self.store = Store::read();
