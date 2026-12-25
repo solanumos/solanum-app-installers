@@ -34,7 +34,6 @@ pub struct Row {
     parts: gtk::Box,
     boxed: gtk::Box,
     found: Found,
-    going: Mark,
     picture: Picture,
     text: gtk::Box,
     title: gtk::Box,
@@ -107,14 +106,11 @@ pub fn lead(button: &impl IsA<gtk::Widget>, leads: bool) {
     }
 }
 
-pub fn going(status: Status) -> bool {
-    matches!(status, Status::Running | Status::NotRun)
-}
-
 impl Found {
     pub fn new() -> Found {
         let mark = Mark::new(Status::NotRun);
         mark.widget().set_halign(gtk::Align::Start);
+        mark.widget().add_css_class("chip");
         let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         root.add_css_class("found");
         root.append(mark.widget());
@@ -122,12 +118,18 @@ impl Found {
     }
 
     pub fn show(&self, status: Status) {
-        let mark = self.mark.widget();
-        match going(status) {
-            true => mark.remove_css_class("chip"),
-            false => mark.add_css_class("chip"),
-        }
         self.mark.set(status);
+    }
+
+    fn went(&self, outcome: Outcome) {
+        self.show(outcome.status());
+        if outcome == Outcome::NotRun {
+            let (mark, told) = (self.mark.widget(), outcome.told());
+            if let Some(word) = mark.last_child().and_downcast::<gtk::Label>() {
+                word.set_text(&told);
+            }
+            mark.update_property(&[gtk::accessible::Property::Label(&told)]);
+        }
     }
 }
 
@@ -144,15 +146,13 @@ impl Row {
         let boxed = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         boxed.add_css_class("check");
         boxed.append(&check);
-        let (found, going) = (Found::new(), Mark::new(Status::NotRun));
-        going.widget().set_valign(gtk::Align::Center);
+        let found = Found::new();
         let picture = Picture::or_letter(SIZE);
         let (name, from) = (one_line("label"), caption("", "word"));
         exact(&name);
         from.add_css_class("whose");
         let title = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         title.append(&name);
-        title.append(going.widget());
         title.append(&from);
         let detail = one_line("help");
         let text = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -191,7 +191,6 @@ impl Row {
             parts,
             boxed,
             found,
-            going,
             picture,
             text,
             title,
@@ -242,17 +241,8 @@ impl Row {
 
     fn mark(&self, did: Option<&Did>) {
         self.found.root.set_visible(did.is_some());
-        let status = did.map(|did| did.outcome.status());
-        let goes = status.is_some_and(going);
-        self.found
-            .mark
-            .widget()
-            .set_visible(status.is_some() && !goes);
-        self.going.widget().set_visible(goes);
-        match status {
-            Some(status) if goes => self.going.set(status),
-            Some(status) => self.found.show(status),
-            None => {}
+        if let Some(did) = did {
+            self.found.went(did.outcome);
         }
     }
 

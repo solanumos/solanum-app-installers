@@ -6,7 +6,7 @@ use solanum_common::look::gtk::prelude::*;
 use solanum_common::status::Status;
 use solanum_common::words::t;
 
-use crate::row::{Found, caption, exact, going, say, typed};
+use crate::row::{Found, caption, exact, say, typed};
 
 const SHOWN: usize = 8;
 const PROMPT: &str = "$";
@@ -128,10 +128,6 @@ impl Running {
             false => (Status::Running, job.title()),
         };
         self.found.show(status);
-        match going(status) {
-            true => self.found.root.add_css_class("going"),
-            false => self.found.root.remove_css_class("going"),
-        }
         self.title.set_text(&title);
         let waits = job.stopping && !job.over();
         let stop = if waits { "Stopping" } else { "Stop" };

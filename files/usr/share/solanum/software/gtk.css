@@ -147,6 +147,11 @@ box.job box.mark > label.word {
   min-width: 0;
 }
 
+listview.rows box.found,
+box.job box.found {
+  min-width: 66pt;
+}
+
 listview.rows box.found {
   margin: 1px -16px 3px 0;
 }
@@ -155,11 +160,11 @@ listview.rows box.found:dir(rtl) {
   margin: 1px 0 3px -16px;
 }
 
-box.job box.found:not(.going) {
+box.job box.found {
   margin: 0 -16px 0 0;
 }
 
-box.job box.found:not(.going):dir(rtl) {
+box.job box.found:dir(rtl) {
   margin: 0 0 0 -16px;
 }
 
