@@ -38,7 +38,7 @@ pub fn history(options: Options) -> Done {
         return Ok(ExitCode::SUCCESS);
     }
     if all.is_empty() {
-        println!("{}", t("Nothing was installed or removed yet", &[]));
+        println!("{}", history::nothing());
     }
     for past in all {
         println!("{}", past.stamp());

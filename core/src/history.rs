@@ -3,9 +3,10 @@ use std::io;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
-use solanum_common::paths;
+use serde_json::Value;
 use solanum_common::status::Status;
 use solanum_common::words::t;
+use solanum_common::{log, paths};
 
 use crate::change::{Act, Change};
 use crate::days::{clock, day, now};
@@ -13,6 +14,7 @@ use crate::items::Entry;
 use crate::job::{Job, Named, Piece};
 
 const MOST: usize = 50;
+const LARGEST: u64 = 16 << 20;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -194,18 +196,35 @@ pub fn entries(job: Option<&Job>, waiting: &[Named], past: &[Past]) -> Vec<Entry
         }
         entries.extend(past.all().map(Entry::Did));
     }
-    if entries.is_empty() {
-        let none = "Nothing was installed or removed yet";
-        if job.is_none_or(Job::over) {
-            entries.push(Entry::note(&t(none, &[])));
-        }
+    if entries.is_empty() && job.is_none_or(Job::over) {
+        entries.push(Entry::note(&nothing()));
     }
     entries
 }
 
+fn kept() -> Result<Vec<Past>, String> {
+    let text = match solanum_common::fs::read_text(&file(), LARGEST) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error.to_string()),
+    };
+    let all: Vec<Value> = serde_json::from_str(&text).map_err(|error| error.to_string())?;
+    let read = |one: Value| serde_json::from_value(one).ok();
+    Ok(all.into_iter().filter_map(read).collect())
+}
+
 pub fn read() -> Vec<Past> {
-    let data = fs::read(file()).unwrap_or_default();
-    serde_json::from_slice(&data).unwrap_or_default()
+    kept().unwrap_or_default()
+}
+
+pub fn nothing() -> String {
+    let none = match kept() {
+        Ok(_) => "Nothing was installed or removed yet",
+        Err(_) => {
+            "The history can't be read. The next change begins a new one, and the old file stays beside it"
+        }
+    };
+    t(none, &[])
 }
 
 fn ended(job: &Job) -> Vec<Did> {
@@ -234,7 +253,12 @@ pub fn add(job: &Job) -> io::Result<()> {
     if job.pieces.is_empty() {
         return Ok(());
     }
-    let mut all = read();
+    let path = file();
+    let mut all = kept().unwrap_or_else(|why| {
+        log::warn(format_args!("{} can't be read: {why}", path.display()));
+        let _ = fs::rename(&path, path.with_extension("json.damaged"));
+        Vec::new()
+    });
     all.insert(
         0,
         Past {
@@ -243,7 +267,6 @@ pub fn add(job: &Job) -> io::Result<()> {
         },
     );
     all.truncate(MOST);
-    let path = file();
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)?;
     }
