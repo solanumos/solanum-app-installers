@@ -73,12 +73,10 @@ fn fixed(work: &Work) -> Result<bool, Trouble> {
         work.agree(removed);
     }
     let _changing = events::hold();
-    if !ran("apt-get", &FIX) {
-        return Ok(false);
-    }
+    let done = ran("apt-get", &FIX);
     let damaged = damaged();
     if damaged.is_empty() {
-        return Ok(true);
+        return Ok(done);
     }
     let mut again = FIX.to_vec();
     again.extend(["--no-remove", "--reinstall"]);
