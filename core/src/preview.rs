@@ -153,8 +153,9 @@ impl Preview {
     }
 
     fn tight(&self) -> Option<String> {
-        let needs = self.plan.download + self.plan.space.max(0) as u64;
-        let free = free().filter(|free| needs > 0 && *free < needs + SPARE)?;
+        let takes = self.plan.download + self.plan.space.max(0) as u64;
+        let needs = takes + SPARE;
+        let free = free().filter(|free| takes > 0 && *free < needs)?;
         let little = "This needs %s, and only %s is free, so nothing changed. Make some room, then try again";
         Some(t(little, &[&size(needs), &size(free)]))
     }

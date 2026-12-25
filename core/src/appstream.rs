@@ -47,6 +47,10 @@ pub struct Described {
     pub verified: bool,
 }
 
+pub fn listed() -> bool {
+    !dep11::files().is_empty()
+}
+
 fn desktop(kind: &str) -> bool {
     KINDS.contains(&kind)
 }

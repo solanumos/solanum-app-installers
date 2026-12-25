@@ -108,7 +108,7 @@ fn catalogues(folder: &str, marked: &str) -> Vec<PathBuf> {
     found
 }
 
-fn files() -> Vec<PathBuf> {
+pub(super) fn files() -> Vec<PathBuf> {
     let mut seen = HashSet::new();
     let mut found = catalogues(LISTS, "_dep11_Components-");
     found.extend(FOLDERS.iter().flat_map(|folder| catalogues(folder, "")));
