@@ -1,4 +1,5 @@
 mod apply;
+mod awake;
 mod changes;
 mod engine;
 mod flathub;
@@ -6,8 +7,10 @@ mod packages;
 mod person;
 mod pinned;
 mod placed;
+mod repair;
 mod setup;
 mod sources;
+mod steam;
 mod trust;
 mod vendors;
 mod work;
@@ -53,7 +56,7 @@ fn main() -> ExitCode {
         )
         .verb(
             "sources",
-            &format!("flathub|repository:{NAME}"),
+            &format!("flathub|debian|repository:{NAME}"),
             sources::add,
         )
         .describe(

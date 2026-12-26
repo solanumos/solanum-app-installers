@@ -25,13 +25,6 @@ pub struct Store {
     of_flatpak: HashMap<String, usize>,
 }
 
-fn from(package: &Package) -> String {
-    match package.origin.as_str() {
-        "" => t("A package file", &[]),
-        origin => origin.to_string(),
-    }
-}
-
 fn places(described: &[Described]) -> HashMap<String, usize> {
     let mut places = HashMap::new();
     for (at, described) in described.iter().enumerate() {
@@ -126,12 +119,12 @@ impl Store {
         let from = app.source.label();
         let first = app.packages.first();
         let package = first.and_then(|name| self.packages.get(name));
-        let detail = described
+        let summary = described
             .map(|described| &described.summary)
             .filter(|summary| !summary.is_empty())
-            .or(package.map(|package| &package.summary))
-            .filter(|summary| !summary.is_empty())
-            .or_else(|| self.about.get(&app.id));
+            .or(package.map(|package| &package.summary));
+        let detail = Some(self.about(app)).filter(|about| !about.is_empty());
+        let detail = detail.or(summary.map(String::as_str));
         let size = match &app.source {
             Source::Flatpak(id) => self.flatpaks.get(id).map_or(0, |flatpak| flatpak.size),
             _ => self.weight(&app.packages),
@@ -147,7 +140,7 @@ impl Store {
             opens: launchers::of(installed, &names),
             key: app.key(),
             name: app.name.clone(),
-            detail: detail.cloned().unwrap_or_default(),
+            detail: detail.unwrap_or_default().to_string(),
             from,
             group: app.group_label(),
             installed,
@@ -209,7 +202,7 @@ impl Store {
             key: Key::new(Kind::Package, &package.name),
             name: package.name.clone(),
             detail: package.summary.clone(),
-            from: from(package),
+            from: package.origin.clone(),
             group: String::new(),
             installed: package.installed,
             half: package.half,
@@ -220,6 +213,10 @@ impl Store {
             stock: String::new(),
         };
         item.pictured(described)
+    }
+
+    pub(crate) fn about(&self, app: &App) -> &str {
+        self.about.get(&app.id).map_or("", String::as_str)
     }
 
     pub fn debian_item(&self, described: &Described) -> Item {

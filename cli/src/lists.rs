@@ -2,6 +2,7 @@ use std::io::{self, IsTerminal};
 use std::process::ExitCode;
 
 use serde_json::json;
+use software_core::actions::Does;
 use software_core::change::Kind;
 use software_core::items::{Entry, Item};
 use software_core::lists::View;
@@ -93,6 +94,18 @@ fn shown(entries: Vec<Entry>, options: Options) -> Done {
     Ok(ExitCode::SUCCESS)
 }
 
+fn lone(entries: &[Entry]) -> Option<String> {
+    let [Entry::Button(button)] = entries else {
+        return None;
+    };
+    let [first, _] = button.press.alone()?;
+    let Does::Set(setting) = button.press.action().does else {
+        return None;
+    };
+    let command = format!("solanum-software {}", setting.words().join(" add "));
+    Some(format!("{first}\n{}", t("%s fetches it", &[&command])))
+}
+
 pub fn page(id: &str, options: Options) -> Done {
     let page = Page::named(id).filter(|page| *page != Page::Running);
     let page = page.ok_or_else(|| t("There's no page %s", &[&id]))?;
@@ -108,6 +121,10 @@ pub fn page(id: &str, options: Options) -> Done {
         ..View::default()
     };
     let mut entries = store.page(page, &view);
+    if let Some(words) = lone(&entries).filter(|_| !options.json && !options.installed) {
+        println!("{words}");
+        return Ok(ExitCode::SUCCESS);
+    }
     if page != Page::Tools {
         entries.retain(|entry| !matches!(entry, Entry::Button(_)));
     }

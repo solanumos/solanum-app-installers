@@ -35,7 +35,10 @@ const MANY: usize = 2000;
 pub enum Press {
     AddFlathub,
     FetchFlathub,
+    FetchDebian,
     AddSite,
+    SearchAll,
+    AllPackages,
     OnlyInstalled(bool),
     LargestFirst(bool),
     Engine(Engine),
@@ -109,9 +112,21 @@ impl Press {
                 "Flathub is on this computer, but its list of apps isn't yet.",
                 "Fetching it needs the internet, and then they show here",
             ],
+            Press::FetchDebian => [
+                "Debian's list of apps isn't on this computer yet.",
+                "Fetching it needs the internet, and then they show here",
+            ],
             Press::AddSite => [
                 "You have no web apps yet.",
                 "One needs a name and an address, and then it's in the launcher",
+            ],
+            Press::SearchAll => [
+                "No Debian package matches these words.",
+                "Apps, dev tools and Flathub can be searched too",
+            ],
+            Press::AllPackages => [
+                "No package you have matches.",
+                "The ones you don't have can be shown too",
             ],
             _ => return None,
         };
@@ -121,7 +136,7 @@ impl Press {
     pub fn more(self) -> Option<String> {
         let more = match self {
             Press::AddFlathub => "Its apps come from their makers rather than from Debian",
-            Press::FetchFlathub => "It needs the internet, and takes a moment",
+            Press::FetchFlathub | Press::FetchDebian => "It needs the internet, and takes a moment",
             Press::AddSite => {
                 "It opens in Helium, Chromium, Brave, Chrome or Edge, with the logins you have there"
             }

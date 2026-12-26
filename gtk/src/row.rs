@@ -1,5 +1,5 @@
 use software_core::faces::Face;
-use software_core::history::Did;
+use software_core::history::{Did, Outcome};
 use software_core::items::Entry;
 use solanum_common::look::Mark;
 use solanum_common::look::gtk;
@@ -34,14 +34,15 @@ pub struct Row {
     parts: gtk::Box,
     boxed: gtk::Box,
     found: Found,
-    going: Mark,
     picture: Picture,
     text: gtk::Box,
     title: gtk::Box,
     name: gtk::Label,
     from: gtk::Label,
     detail: gtk::Label,
-    pub again: gtk::Button,
+    offers: gtk::Box,
+    pub offer: gtk::Button,
+    pub remove: gtk::Button,
     room: gtk::Label,
     badge: gtk::Label,
 }
@@ -70,6 +71,15 @@ fn one_line(class: &str) -> gtk::Label {
     label.set_ellipsize(EllipsizeMode::End);
     label.set_wrap_mode(WrapMode::WordChar);
     label
+}
+
+fn flat() -> gtk::Button {
+    let button = gtk::Button::builder()
+        .focusable(false)
+        .halign(gtk::Align::Start)
+        .build();
+    button.add_css_class("flat");
+    button
 }
 
 fn wide(widget: &gtk::Widget) -> i32 {
@@ -107,14 +117,11 @@ pub fn lead(button: &impl IsA<gtk::Widget>, leads: bool) {
     }
 }
 
-pub fn going(status: Status) -> bool {
-    matches!(status, Status::Running | Status::NotRun)
-}
-
 impl Found {
     pub fn new() -> Found {
         let mark = Mark::new(Status::NotRun);
         mark.widget().set_halign(gtk::Align::Start);
+        mark.widget().add_css_class("chip");
         let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         root.add_css_class("found");
         root.append(mark.widget());
@@ -122,12 +129,18 @@ impl Found {
     }
 
     pub fn show(&self, status: Status) {
-        let mark = self.mark.widget();
-        match going(status) {
-            true => mark.remove_css_class("chip"),
-            false => mark.add_css_class("chip"),
-        }
         self.mark.set(status);
+    }
+
+    fn went(&self, outcome: Outcome) {
+        self.show(outcome.status());
+        if outcome == Outcome::NotRun {
+            let (mark, told) = (self.mark.widget(), outcome.told());
+            if let Some(word) = mark.last_child().and_downcast::<gtk::Label>() {
+                word.set_text(&told);
+            }
+            mark.update_property(&[gtk::accessible::Property::Label(&told)]);
+        }
     }
 }
 
@@ -144,15 +157,13 @@ impl Row {
         let boxed = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         boxed.add_css_class("check");
         boxed.append(&check);
-        let (found, going) = (Found::new(), Mark::new(Status::NotRun));
-        going.widget().set_valign(gtk::Align::Center);
+        let found = Found::new();
         let picture = Picture::or_letter(SIZE);
         let (name, from) = (one_line("label"), caption("", "word"));
         exact(&name);
         from.add_css_class("whose");
         let title = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         title.append(&name);
-        title.append(going.widget());
         title.append(&from);
         let detail = one_line("help");
         let text = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -162,19 +173,18 @@ impl Row {
         text.append(&title);
         text.append(&detail);
         let (room, badge) = (caption("", "detail"), caption("", "word"));
-        let again = gtk::Button::builder()
-            .label(t("Try again", &[]))
-            .focusable(false)
-            .halign(gtk::Align::Start)
-            .valign(gtk::Align::Center)
-            .build();
-        again.add_css_class("flat");
+        let (offer, remove) = (flat(), flat());
+        let offers = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        offers.set_halign(gtk::Align::Start);
+        offers.set_valign(gtk::Align::Center);
+        offers.append(&offer);
+        offers.append(&remove);
         let parts = gtk::Box::new(gtk::Orientation::Horizontal, GAP);
         parts.append(&boxed);
         parts.append(&found.root);
         parts.append(&picture.root);
         parts.append(&text);
-        parts.append(&again);
+        parts.append(&offers);
         parts.append(&room);
         parts.append(&badge);
         let line = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -192,14 +202,15 @@ impl Row {
             parts,
             boxed,
             found,
-            going,
             picture,
             text,
             title,
             name,
             from,
             detail,
-            again,
+            offers,
+            offer,
+            remove,
             room,
             badge,
         }
@@ -219,17 +230,18 @@ impl Row {
             label.set_wrap(grows);
             label.set_lines(if grows { LINES } else { 1 });
         }
-        let under = self.again.parent().as_ref() == Some(self.text.upcast_ref());
+        let under = self.offers.parent().as_ref() == Some(self.text.upcast_ref());
         match (under, room.is_some()) {
             (false, true) => {
-                self.parts.remove(&self.again);
-                self.again.set_margin_top(4);
-                self.text.append(&self.again);
+                self.parts.remove(&self.offers);
+                self.offers.set_margin_top(4);
+                self.text.append(&self.offers);
             }
             (true, false) => {
-                self.text.remove(&self.again);
-                self.again.set_margin_top(0);
-                self.parts.insert_child_after(&self.again, Some(&self.text));
+                self.text.remove(&self.offers);
+                self.offers.set_margin_top(0);
+                self.parts
+                    .insert_child_after(&self.offers, Some(&self.text));
             }
             _ => {}
         }
@@ -239,21 +251,13 @@ impl Row {
             room - EDGES - others.map(|part| wide(&part) + GAP).sum::<i32>()
         });
         stack(&self.title, 8, left);
+        stack(&self.offers, 8, left);
     }
 
     fn mark(&self, did: Option<&Did>) {
         self.found.root.set_visible(did.is_some());
-        let status = did.map(|did| did.outcome.status());
-        let goes = status.is_some_and(going);
-        self.found
-            .mark
-            .widget()
-            .set_visible(status.is_some() && !goes);
-        self.going.widget().set_visible(goes);
-        match status {
-            Some(status) if goes => self.going.set(status),
-            Some(status) => self.found.show(status),
-            None => {}
+        if let Some(did) = did {
+            self.found.went(did.outcome);
         }
     }
 
@@ -282,8 +286,14 @@ impl Row {
             _ => face.badge.clone(),
         };
         say(&self.badge, if dated { "" } else { &badge });
-        let undone = did.and_then(Did::undone);
-        self.again.set_visible(undone.is_some());
+        let ended = did.filter(|did| did.outcome != Outcome::Running);
+        let offers = ended.map(|_| entry.actions()).unwrap_or_default();
+        self.offers.set_visible(!offers.is_empty());
+        for (at, button) in [&self.offer, &self.remove].into_iter().enumerate() {
+            let offered = offers.get(at);
+            button.set_visible(offered.is_some());
+            button.set_label(offered.map_or("", |offered| offered.label.as_str()));
+        }
         match shows.ruled {
             true => self.line.add_css_class("ruled"),
             false => self.line.remove_css_class("ruled"),

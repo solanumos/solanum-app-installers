@@ -1,6 +1,6 @@
 use solanum_common::words::t;
 
-use crate::change::Act;
+use crate::change::{Act, Change};
 use crate::databases::Listed;
 use crate::engine::{Engine, Ports};
 use crate::history::{Did, Outcome};
@@ -16,6 +16,7 @@ pub enum Does {
     OnlyInstalled(bool),
     LargestFirst(bool),
     AddSite,
+    SearchAll,
     Launch(String),
     OpenSite(String),
     RemoveSite(String),
@@ -106,7 +107,10 @@ impl Press {
         match self {
             Press::AddFlathub => action("Add", Does::Set(Setting::Flathub)).asks(t(flathub, &[])),
             Press::FetchFlathub => action("Fetch", Does::Set(Setting::Flathub)),
+            Press::FetchDebian => action("Fetch", Does::Set(Setting::Debian)),
             Press::AddSite => action("Add", Does::AddSite),
+            Press::SearchAll => action("Search", Does::SearchAll),
+            Press::AllPackages => action("Show all", Does::OnlyInstalled(false)),
             Press::OnlyInstalled(on) => action(switch(on), Does::OnlyInstalled(on)),
             Press::LargestFirst(on) => action(switch(on), Does::LargestFirst(on)),
             Press::Engine(to) => engine(to),
@@ -144,11 +148,17 @@ fn did(did: &Did) -> Vec<Action> {
     if did.outcome == Outcome::Running {
         return vec![action("Stop", Does::Stop)];
     }
-    let undone = did.undone().map(|change| {
+    let offer = |label: &str, change: Change| {
         let name = did.name.clone();
-        action("Try again", Does::Change(Named { change, name }))
-    });
-    undone.into_iter().collect()
+        action(label, Does::Change(Named { change, name }))
+    };
+    let undone = did.undone();
+    let half = undone.clone().filter(|_| did.half);
+    let remove = half.map(|change| offer("Remove", Change::new(Act::Remove, change.key)));
+    let again = undone.map(|change| offer("Try again", change));
+    let opens = Some(&did.opens).filter(|file| !file.is_empty());
+    let open = opens.map(|file| action("Open", Does::Launch(file.clone())));
+    again.or(open).into_iter().chain(remove).collect()
 }
 
 impl Entry {

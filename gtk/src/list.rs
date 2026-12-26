@@ -197,13 +197,15 @@ impl List {
             }
         });
         row.root.add_controller(look);
-        let (list, own) = (Rc::downgrade(self), item.downgrade());
-        row.again.connect_clicked(move |_| {
-            if let (Some(list), Some(item)) = (list.upgrade(), own.upgrade()) {
-                list.go(item.position() as usize, true);
-                list.hear(Pressed::Enter);
-            }
-        });
+        for (button, pressed) in [(&row.offer, Pressed::Enter), (&row.remove, Pressed::Remove)] {
+            let (list, own) = (Rc::downgrade(self), item.downgrade());
+            button.connect_clicked(move |_| {
+                if let (Some(list), Some(item)) = (list.upgrade(), own.upgrade()) {
+                    list.go(item.position() as usize, true);
+                    list.hear(pressed);
+                }
+            });
+        }
         self.rows.borrow_mut().insert(item.clone(), row);
     }
 

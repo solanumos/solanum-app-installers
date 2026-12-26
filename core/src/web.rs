@@ -135,7 +135,7 @@ fn field(text: &str, key: &str) -> String {
 }
 
 fn read(slug: &str) -> Option<Site> {
-    let text = fs::read_to_string(entry(slug)).ok()?;
+    let text = solanum_common::fs::read_text(&entry(slug), BIGGEST).ok()?;
     let site = Site {
         slug: slug.to_string(),
         name: field(&text, "Name="),

@@ -15,7 +15,14 @@ const GRACE: Duration = Duration::from_secs(10);
 const DRAIN: Duration = Duration::from_secs(2);
 const LONGEST: usize = 64 * 1024;
 const KEPT: usize = 40;
-const MARKS: [&str; 4] = ["E: ", "error: ", "Error: ", "mise ERROR "];
+const MARKS: [&str; 6] = [
+    "E: ",
+    "error: ",
+    "Error: ",
+    "mise ERROR ",
+    "docker: Error response from daemon: ",
+    "Error response from daemon: ",
+];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Trouble {
@@ -48,6 +55,10 @@ impl fmt::Display for Trouble {
 
 impl std::error::Error for Trouble {}
 
+pub fn marked(line: &str) -> Option<&str> {
+    MARKS.iter().find_map(|mark| line.strip_prefix(mark))
+}
+
 impl Ended {
     fn heard(&mut self, line: &str) {
         if self.said.len() == KEPT {
@@ -64,10 +75,7 @@ impl Ended {
         if self.timed_out {
             return t("It took longer than its time limit", &[]);
         }
-        let marked = self
-            .said
-            .iter()
-            .find_map(|line| MARKS.iter().find_map(|mark| line.strip_prefix(mark)));
+        let marked = self.said.iter().find_map(|line| marked(line));
         let last = self.said.back().map(String::as_str);
         match (marked.or(last), self.code) {
             (Some(line), _) => line.trim().to_string(),
@@ -144,7 +152,7 @@ pub fn follow(
         .stderr(Stdio::piped())
         .spawn()?;
     let lines = lines(&mut child)?;
-    let started = Instant::now();
+    let mut last = Instant::now();
     let mut ended = Ended::default();
     let (mut open, mut gone, mut asked) = (true, None::<Instant>, None::<Instant>);
     loop {
@@ -152,6 +160,7 @@ pub fn follow(
             Ok(line) => {
                 ended.heard(&line);
                 each(&line);
+                last = Instant::now();
             }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => open = false,
@@ -166,7 +175,7 @@ pub fn follow(
             (Some(at), _) if !open || at.elapsed() > DRAIN => break,
             (Some(_), _) => continue,
             (None, Some(at)) if at.elapsed() > GRACE => signal(&child, libc::SIGKILL),
-            (None, None) if stopped() || started.elapsed() > limit => {
+            (None, None) if stopped() || last.elapsed() > limit => {
                 ended.stopped = stopped();
                 ended.timed_out = !ended.stopped;
                 signal(&child, libc::SIGTERM);

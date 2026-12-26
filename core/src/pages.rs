@@ -62,7 +62,7 @@ impl Page {
             Page::Tools => "Dev tools",
             Page::Extras => "Extras",
             Page::Web => "Web apps",
-            Page::Running => "Running",
+            Page::Running => "Activity",
         };
         t(label, &[])
     }
@@ -83,7 +83,7 @@ impl Page {
                 "Larger parts of the system: gaming, printing, virtual machines and more"
             }
             Page::Web => "Websites as apps: a window of their own, and a place in the launcher",
-            Page::Running => "What's being installed or removed now, and how it went before",
+            Page::Running => "What's happening now, and what was installed and removed",
         };
         t(help, &[])
     }

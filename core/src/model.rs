@@ -1,6 +1,6 @@
 use std::io;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
@@ -12,7 +12,7 @@ use solanum_common::{log, run};
 use crate::catalogue::{App, Source};
 use crate::change::{Act, Change, Key, Kind};
 use crate::engine::{Engine, Ports};
-use crate::history::{self, Past};
+use crate::history::{self, Outcome, Past};
 use crate::items::{Details, Entry};
 use crate::job::{Job, Named};
 use crate::lists::View;
@@ -31,6 +31,7 @@ pub enum Setting {
     Engine(Engine),
     Ports(Ports),
     Flathub,
+    Debian,
     Vendor(String),
 }
 
@@ -83,12 +84,16 @@ enum Work {
     End,
 }
 
+struct Caring(Arc<AtomicUsize>);
+
 type Tell = Arc<dyn Fn(Told) + Send + Sync>;
 type Running = Arc<Mutex<Option<Runner>>>;
 
 pub struct Model {
     work: Sender<Work>,
     starting: Arc<AtomicUsize>,
+    caring: Arc<AtomicUsize>,
+    leaving: Arc<AtomicBool>,
     running: Running,
     thread: Mutex<Option<JoinHandle<()>>>,
 }
@@ -96,11 +101,19 @@ pub struct Model {
 struct Worker {
     work: Sender<Work>,
     starting: Arc<AtomicUsize>,
+    caring: Arc<AtomicUsize>,
+    leaving: Arc<AtomicBool>,
     running: Running,
     tell: Tell,
     store: Store,
     queue: Queue,
     job: Option<Job>,
+}
+
+impl Drop for Caring {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 fn locked(running: &Running) -> MutexGuard<'_, Option<Runner>> {
@@ -119,6 +132,7 @@ impl Setting {
             Setting::Engine(engine) => ["engine", engine.word()],
             Setting::Ports(ports) => ["docker-ports", ports.word()],
             Setting::Flathub => ["sources", "flathub"],
+            Setting::Debian => ["sources", "debian"],
             Setting::Vendor(name) => {
                 return vec!["sources".to_string(), format!("repository:{name}")];
             }
@@ -146,7 +160,7 @@ pub fn site(app: &App, act: Act) -> Option<Result<String, String>> {
     })
 }
 
-fn cared(care: Care, name: &str, tell: &Tell) -> Result<String, String> {
+fn cared(care: Care, name: &str, leaving: &AtomicBool, tell: &Tell) -> Result<String, String> {
     let database =
         databases::find(name).ok_or_else(|| t("There's no database named %s", &[&name]))?;
     let title = database.title;
@@ -158,7 +172,9 @@ fn cared(care: Care, name: &str, tell: &Tell) -> Result<String, String> {
     tell(Told::Busy(t(busy, &[&title])));
     let done = match care {
         Care::Start => database
-            .start(&|| false, &mut |line| tell(Told::Busy(line.to_string())))
+            .start(&|| leaving.load(Ordering::SeqCst), &mut |line| {
+                tell(Told::Busy(line.to_string()))
+            })
             .map(|address| t("%s is running at %s", &[&title, &address])),
         Care::Stop => database.stop().map(|()| {
             t(
@@ -177,9 +193,12 @@ impl Model {
     pub fn start(told: impl Fn(Told) + Send + Sync + 'static) -> io::Result<Model> {
         let (work, waiting) = mpsc::channel();
         let (starting, running): (Arc<AtomicUsize>, Running) = Default::default();
+        let (caring, leaving): (Arc<AtomicUsize>, Arc<AtomicBool>) = Default::default();
         let worker = Worker {
             work: work.clone(),
             starting: Arc::clone(&starting),
+            caring: Arc::clone(&caring),
+            leaving: Arc::clone(&leaving),
             running: Arc::clone(&running),
             tell: Arc::new(told),
             store: Store::default(),
@@ -192,6 +211,8 @@ impl Model {
         Ok(Model {
             work,
             starting,
+            caring,
+            leaving,
             running,
             thread: Mutex::new(Some(thread)),
         })
@@ -208,6 +229,9 @@ impl Model {
     pub fn ask(&self, ask: Ask) {
         if ask.starts() {
             self.starting.fetch_add(1, Ordering::SeqCst);
+        }
+        if matches!(ask, Ask::Database(..)) {
+            self.caring.fetch_add(1, Ordering::SeqCst);
         }
         let _ = self.work.send(Work::Ask(ask));
     }
@@ -226,6 +250,14 @@ impl Model {
 
     pub fn working(&self) -> bool {
         self.starting.load(Ordering::SeqCst) > 0 || locked(&self.running).is_some()
+    }
+
+    pub fn busy(&self) -> bool {
+        self.working() || self.caring.load(Ordering::SeqCst) > 0
+    }
+
+    pub fn leave(&self, leaving: bool) {
+        self.leaving.store(leaving, Ordering::SeqCst);
     }
 }
 
@@ -275,8 +307,9 @@ impl Worker {
         let store = &self.store;
         let told = match ask {
             Ask::Read => {
-                (self.tell)(Told::Past(history::read()));
+                (self.tell)(Told::Past(self.past()));
                 self.store = Store::read();
+                (self.tell)(Told::Past(self.past()));
                 Told::Read(self.store.problem.clone())
             }
             Ask::Page(page, view) => Told::Rows(store.page(page, &view)),
@@ -310,7 +343,13 @@ impl Worker {
                 Told::Said(web::remove(&name).map(|site| t("%s is removed", &[&site.name])))
             }
             Ask::Database(care, name) => {
-                return self.apart(move |tell| Told::Said(cared(care, &name, tell)));
+                let caring = Caring(Arc::clone(&self.caring));
+                let leaving = Arc::clone(&self.leaving);
+                return self.apart(move |tell| {
+                    let said = cared(care, &name, &leaving, tell);
+                    drop(caring);
+                    Told::Said(said)
+                });
             }
             Ask::Shot(url) => {
                 return self.apart(move |_| {
@@ -320,6 +359,22 @@ impl Worker {
             }
         };
         (self.tell)(told);
+    }
+
+    fn past(&self) -> Vec<Past> {
+        let mut all = history::read();
+        for did in all.iter_mut().flat_map(|past| &mut past.did) {
+            let change = did.installs();
+            let Some(item) = change.and_then(|change| self.store.item(&change.key)) else {
+                continue;
+            };
+            match did.outcome {
+                Outcome::Done if !item.half => did.opens = item.opens,
+                Outcome::Failed => did.half = item.half && item.acts().contains(&Act::Remove),
+                _ => {}
+            }
+        }
+        all
     }
 
     fn apart(&self, work: impl FnOnce(&Tell) -> Told + Send + 'static) {
@@ -414,10 +469,11 @@ impl Worker {
         if !more {
             locked(&self.running).take();
         }
-        (self.tell)(Told::Past(history::read()));
+        (self.tell)(Told::Past(self.past()));
         (self.tell)(Told::Over(job));
         self.not_run(left);
         self.store = Store::read();
+        (self.tell)(Told::Past(self.past()));
         (self.tell)(Told::Read(self.store.problem.clone()));
         if more {
             self.go_on();

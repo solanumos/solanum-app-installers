@@ -1,17 +1,18 @@
 use std::fs::{self, DirBuilder, File};
 use std::io::{self, Read};
 use std::os::unix::fs::DirBuilderExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
 use serde::Serialize;
+use solanum_common::log;
 use solanum_common::paths;
 use solanum_common::run::{Limit, Output};
 use solanum_common::words::t;
 
-use crate::engine;
-use crate::follow::{Trouble, follow};
+use crate::engine::{self, Engine};
+use crate::follow::{Trouble, follow, marked};
 
 const PROGRAM: &str = "docker";
 const PULLING: Duration = Duration::from_secs(30 * 60);
@@ -98,7 +99,9 @@ fn done(limit: u64, args: &[&str]) -> Result<(), Trouble> {
         return Ok(());
     }
     let errors = output.errors();
-    let why = errors.trim().lines().last().unwrap_or_default().to_string();
+    let last = errors.trim().lines().last();
+    let why = errors.lines().find_map(marked).or(last);
+    let why = why.unwrap_or_default().trim().to_string();
     Err(Trouble::Failed(match output.timed_out {
         true => t("The container engine took too long to answer", &[]),
         false => why,
@@ -127,20 +130,56 @@ fn password() -> io::Result<String> {
     Ok(format!("{:032x}", u128::from_ne_bytes(bytes)))
 }
 
+fn alone() -> bool {
+    engine::in_use().is_none_or(|engine| !engine.other().there())
+}
+
+fn read(path: &Path) -> Option<String> {
+    let text = fs::read_to_string(path).ok()?;
+    let password = text.trim().to_string();
+    (!password.is_empty()).then_some(password)
+}
+
 impl Database {
     fn container(&self) -> String {
         format!("solanum-{}", self.name)
     }
 
-    fn secret(&self, suffix: &str) -> PathBuf {
+    fn shared(&self, suffix: &str) -> PathBuf {
         let folder = paths::state().join("databases");
         folder.join(format!("{}{suffix}", self.name))
     }
 
+    fn secret(&self, suffix: &str) -> PathBuf {
+        let engine = engine::in_use().map_or("", Engine::word);
+        let folder = paths::state().join("databases").join(engine);
+        folder.join(format!("{}{suffix}", self.name))
+    }
+
     fn saved(&self) -> Option<String> {
-        let text = fs::read_to_string(self.secret("")).ok()?;
-        let password = text.trim().to_string();
-        (!password.is_empty()).then_some(password)
+        if let Some(own) = read(&self.secret("")) {
+            self.share(&own);
+            return Some(own);
+        }
+        let shared = read(&self.shared(""))?;
+        if !alone() && !exists("volume", &self.container()) {
+            return None;
+        }
+        if let Err(trouble) = self.keep("", &format!("{shared}\n"), 0o600) {
+            log::warn(format_args!("{trouble}"));
+        }
+        Some(shared)
+    }
+
+    fn share(&self, password: &str) {
+        let path = self.shared("");
+        if !alone() || read(&path).is_some() {
+            return;
+        }
+        let text = format!("{password}\n");
+        if let Err(error) = solanum_common::fs::install(&path, text.as_bytes(), 0o600) {
+            log::warn(format_args!("{} can't be saved: {error}", path.display()));
+        }
     }
 
     fn keep(&self, suffix: &str, text: &str, mode: u32) -> Result<(), Trouble> {
@@ -166,6 +205,7 @@ impl Database {
         }
         let fresh = password().map_err(|error| t("No password can be made: %s", &[&error]))?;
         self.keep("", &format!("{fresh}\n"), 0o600)?;
+        self.share(&fresh);
         Ok(fresh)
     }
 
@@ -225,8 +265,12 @@ impl Database {
         if exists("volume", &self.container()) {
             done(ASKING, &["volume", "rm", &self.container()])?;
         }
+        let alone = alone();
         for suffix in ["", ".env", ".conf"] {
             let _ = fs::remove_file(self.secret(suffix));
+            if alone {
+                let _ = fs::remove_file(self.shared(suffix));
+            }
         }
         Ok(())
     }

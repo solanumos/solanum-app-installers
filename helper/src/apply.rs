@@ -31,6 +31,9 @@ fn from_apt(work: &Work, parts: &Parts, names: &[String]) -> Result<(), Trouble>
     }
     let (names, from) = (listed(&missing), listed(&parts.vendors));
     let Some(deb) = &parts.fallback else {
+        if let Some(why) = work.lost(&parts.vendors) {
+            return Err(Trouble::Failed(t(why, &[&parts.name])));
+        }
         let none = "apt finds no %s in the repository of %s";
         return Err(Trouble::Failed(t(none, &[&names, &from])));
     };
@@ -72,6 +75,7 @@ pub fn install(work: &Work, asked: &Asked) -> Result<(), Trouble> {
         return Ok(());
     }
     for (at, step) in steps.iter().enumerate() {
+        work.step();
         work.part(at, steps.len(), step)?;
     }
     say(Kind::Ok, &t("%s is installed", &[name]));

@@ -1,26 +1,89 @@
 helium A browser built on Chromium, without Google's services
+firefox Mozilla's browser, the version that changes least
+chromium The open browser that Chrome is built from
 brave A browser that blocks ads and trackers
 chrome Google's browser
 librewolf Firefox, set up for privacy
+torbrowser A browser that hides who and where you are
+epiphany A small, simple browser
 zen A browser built on Firefox, with its tabs on the side
 whatsapp WhatsApp's website, in a window of its own
 signal Encrypted messages and calls
+telegram Messages, groups and calls
 vesktop Discord, with screen sharing that works on Wayland
 teams Microsoft Teams, from its website
+thunderbird Mail, calendars and contacts
 slack Messages for teams
+geary Mail, shown as conversations
+evolution Mail, calendars, contacts and tasks
 element Chat on the Matrix network
+libreoffice Documents, spreadsheets and slides
 obsidian Notes that link to each other, kept as plain files
 onlyoffice Documents, spreadsheets and slides
+xournalpp Handwritten notes, also on top of PDFs
+calibre Keeps, converts and reads e-books
+foliate Reads e-books
+pdfarranger Joins, sorts and turns the pages of PDFs
+texteditor A plain text editor
+kate A text editor for code, with many files at once
+imv Shows pictures, run by keys
+evince Reads PDFs
+vlc Plays nearly every video and sound file
+okular Reads PDFs, and lets you write on them
+mpv Plays videos, run by keys
+loupe Shows pictures
+celluloid Plays videos, in a simple window
+dolphin KDE's file manager, and an app for archives
 localsend Sends files to devices on the same network
+syncthing Keeps folders the same on all your computers
+nextcloud Keeps files the same with a Nextcloud server
+qbittorrent Downloads and shares torrents
+filezilla Moves files to and from servers
+nautilus GNOME's file manager
+transmission Downloads and shares torrents, kept simple
+thunar A small, quick file manager
 bitwarden Passwords, kept in an encrypted vault
+keepassxc Passwords, kept in one encrypted file of yours
+passwords The passwords and keys your apps saved
 mullvad Mullvad's VPN
 protonvpn Proton's VPN
 forticlient Fortinet's VPN, for work networks
 1password Passwords, kept in an encrypted vault
 tailscale Joins your devices in one private network
+gimp Edits photos and pictures
+inkscape Draws logos and pictures sharp at any size
+krita Paints and draws, made for pen tablets
+drawing Simple drawings and quick edits
+darktable Sorts and develops raw photos
+blender 3D models, animation and film
 spotify Music and podcasts, from Spotify
+strawberry Plays and sorts your music
+audacity Records and edits sound
+kdenlive Edits videos, with many tracks
+shotcut Edits videos, kept simple
+obs Records the screen, and streams it
+handbrake Converts videos to other formats
+kooha Records the screen, with few settings
+amberol Plays music, and nothing else
+foot A small, quick terminal
+alacritty A terminal drawn by the graphics card
+calculator Sums, units and currencies
+disks Formats, checks and mounts drives
+gparted Changes the partitions of a drive
+baobab Shows which folders take the most room
+camera Takes photos and videos
+scanner Scans paper to pictures and PDFs
+remmina Uses another computer's screen from here
 chezmoi Keeps your settings files the same on every computer
+kdeconnect Shares files and notifications with your phone
+networkdisplays Shows this screen on a TV or a projector
+uxplay Shows an iPhone's or iPad's screen here
+systemmonitor What runs, and what it uses
+dejadup Backs up your folders, on a schedule
+btrfsassistant Manages Btrfs drives and their snapshots
 missioncenter What uses the processor, memory, disk and network
 flatseal What each Flatpak app may reach
 bottles Runs Windows programs
+lutris Installs and starts games from many places
+supertuxkart A kart racing game
 heroic Games from Epic, GOG and Amazon

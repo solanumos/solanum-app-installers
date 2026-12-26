@@ -150,7 +150,7 @@ impl Job {
     pub fn problem(&self) -> Option<String> {
         let ending = self.ending.as_ref().filter(|ending| !ending.ok())?;
         if refused(ending, self.started) {
-            let none = "No administrator allowed it, so nothing changed";
+            let none = "No password was given, so nothing changed";
             return Some(t(none, &[]));
         }
         if self.failed || ending.stopped || ending.code == Some(stop::CODE) {
@@ -159,6 +159,12 @@ impl Job {
         let said = ending.errors.lines().last();
         let said = said.filter(|_| ending.signal.is_none());
         Some(said.map_or_else(|| ending.to_string(), str::to_string))
+    }
+
+    pub fn why(&self) -> Option<&str> {
+        let failed = |piece: &&Piece| piece.status == Status::Fail;
+        let piece = self.pieces.iter().find(failed)?;
+        piece.why().filter(|_| self.failed && self.over())
     }
 
     pub fn title(&self) -> String {

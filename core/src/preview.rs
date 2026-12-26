@@ -12,6 +12,7 @@ use crate::{flatpak, vendors};
 
 const DEBIAN: &str = "Debian";
 const FLATHUB: &str = "Flathub";
+const SPARE: u64 = 100_000_000;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Preview {
@@ -23,6 +24,7 @@ pub struct Preview {
     pub yours: bool,
     pub services: Vec<String>,
     pub circles: Vec<String>,
+    pub missing: Vec<String>,
 }
 
 fn source(key: &Key) -> &'static str {
@@ -88,6 +90,12 @@ pub fn refusal(names: &[String]) -> String {
     )
 }
 
+fn free() -> Option<u64> {
+    let mut disk: libc::statvfs = unsafe { std::mem::zeroed() };
+    let done = unsafe { libc::statvfs(c"/".as_ptr(), &mut disk) } == 0;
+    (done && disk.f_blocks > 0).then(|| disk.f_bavail * disk.f_frsize)
+}
+
 impl Preview {
     fn sets_up(&mut self, kit: &Kit) {
         let services = kit.services().into_iter();
@@ -128,12 +136,28 @@ impl Preview {
         }
         wish.remove.retain(|names| !names.is_empty());
         preview.plan = Plan::make(&wish)?;
+        if preview.vendors.is_empty() && preview.releases.is_empty() {
+            let unknown = preview.plan.unknown.iter();
+            let wanted = unknown.filter(|name| wish.install.contains(name));
+            preview.missing = wanted.cloned().collect();
+        }
         Ok(preview)
     }
 
     pub fn refused(&self) -> Option<String> {
         let kept = &self.plan.kept;
-        (!kept.is_empty()).then(|| refusal(kept))
+        match kept.is_empty() {
+            true => self.tight(),
+            false => Some(refusal(kept)),
+        }
+    }
+
+    fn tight(&self) -> Option<String> {
+        let takes = self.plan.download + self.plan.space.max(0) as u64;
+        let needs = takes + SPARE;
+        let free = free().filter(|free| takes > 0 && *free < needs)?;
+        let little = "This needs %s, and only %s is free, so nothing changed. Make some room, then try again";
+        Some(t(little, &[&size(needs), &size(free)]))
     }
 
     pub fn question(&self) -> Option<String> {
@@ -202,6 +226,10 @@ impl Preview {
             said(&plan.brings, "Brings what it needs: %s"),
             said(&self.services, "Runs from now on, also after a restart: %s"),
             self.joins(),
+            said(
+                &self.missing,
+                "The lists on this computer don't have %s, so what it brings isn't known yet",
+            ),
             said(&plan.with, "Also removes %s"),
             said(&plan.freed, "Also removes what nothing else needs: %s"),
             said(&plan.stays, "Leaves %s, since something else needs it"),

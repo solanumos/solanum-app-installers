@@ -8,6 +8,7 @@ use software_core::plan::{Plan, Wish};
 use software_core::preview::refusal;
 use software_core::releases::SHARED;
 use software_core::sizes::listed;
+use software_core::vendors::on;
 use solanum_common::apt::Run;
 use solanum_common::events::{self, Ending, Event, Kind};
 use solanum_common::log;
@@ -21,6 +22,8 @@ pub const STATE: &str = "/var/lib/solanum/software";
 const REFRESHED: &str = "refreshed";
 const FRESH: Duration = Duration::from_secs(60 * 60);
 const FORMAT: &str = "${Package}\t${db:Status-Status}\t${Version}\n";
+const STATES: &str =
+    "${db:Status-Eflag} ${db:Status-Want} ${db:Status-Status} ${binary:Package}=${Version}\n";
 const HALF: u64 = 50;
 const PARTLY: &str = "W: Some index files failed to download";
 const BROKE: &str = "Sub-process /usr/bin/dpkg returned an error";
@@ -44,10 +47,29 @@ fn half() -> Vec<String> {
     half.map(|(name, _)| name.to_string()).collect()
 }
 
+pub fn damaged() -> Vec<String> {
+    let asked = Limit::secs(60)
+        .most(64 << 20)
+        .english()
+        .capture("dpkg-query", &["-W", "-f", STATES]);
+    let known = asked.map(|output| output.text()).unwrap_or_default();
+    let names = known.lines().filter_map(|line| {
+        let mut words = line.split_whitespace();
+        let (flag, wanted, state) = (words.next()?, words.next()?, words.next()?);
+        let broken = flag == "reinstreq" || state == "half-installed";
+        words
+            .next()
+            .filter(|_| broken && matches!(wanted, "install" | "hold"))
+    });
+    names
+        .map(|name| name.trim_end_matches('=').to_string())
+        .collect()
+}
+
 fn broke(ending: &Ending) -> Option<String> {
     let dpkg = ending.errors.lines().any(|line| line.contains(BROKE));
     let half = if dpkg { half() } else { Vec::new() };
-    let left = "dpkg returned an error, and left %s half set up";
+    let left = "Setting up %s failed halfway. Try again, or remove what's half set up";
     (!half.is_empty()).then(|| t(left, &[&listed(&half)]))
 }
 
@@ -106,6 +128,9 @@ fn apt(work: &Work, run: Run, said: &mut Vec<String>) -> Result<(), Trouble> {
         Err(ending) if ending.stopped => Err(Trouble::Stopped),
         Err(ending) => {
             let unfetched = ending.errors.lines().find_map(unfetched);
+            if unfetched.is_some() {
+                stale();
+            }
             let why = broke(&ending).or(unfetched).or(why);
             Err(Trouble::Failed(why.unwrap_or_else(|| ending.to_string())))
         }
@@ -116,7 +141,7 @@ fn stamp() -> PathBuf {
     Path::new(STATE).join(REFRESHED)
 }
 
-fn fresh() -> bool {
+pub fn fresh() -> bool {
     let changed = fs::metadata(stamp()).and_then(|info| info.modified());
     changed.is_ok_and(|at| at.elapsed().is_ok_and(|age| age < FRESH))
 }
@@ -141,22 +166,25 @@ pub fn refresh(work: &Work) -> Result<(), Trouble> {
     }
     let mut said = Vec::new();
     let mut done = apt(work, Run::new().update(), &mut said);
-    let rejected = vendors::rejected(&said);
+    let mut rejected = vendors::rejected(&said);
+    let settled = !rejected.is_empty() && vendors::settle();
+    let added = work.added();
+    rejected.retain(|name| added.contains(name) && on(name));
     if !rejected.is_empty() {
         for name in &rejected {
             vendors::forget(name);
+            let out = "apt rejects the repository of %s, so it's taken out again";
+            work.lose(name, out);
         }
         let out = "apt rejects these repositories, so they're taken out: %s";
         say(Kind::Warn, &t(out, &[&listed(&rejected)]));
+    }
+    if settled || !rejected.is_empty() {
         said.clear();
         done = apt(work, Run::new().update(), &mut said);
     }
     match done {
-        Ok(()) if said.iter().any(|line| line.starts_with(PARTLY)) => {
-            let partly =
-                "Some lists of packages can't be fetched, so this uses the ones from before";
-            say(Kind::Warn, &t(partly, &[]));
-        }
+        Ok(()) if said.iter().any(|line| line.starts_with(PARTLY)) => {}
         Ok(()) => keep(REFRESHED, ""),
         Err(Trouble::Stopped) => return Err(Trouble::Stopped),
         Err(Trouble::Failed(why)) => {
@@ -187,8 +215,14 @@ fn changed(work: &Work, run: Run, there: impl Fn(&Versions) -> bool) -> Result<(
     checked(work, &run)?;
     match apt(work, run, &mut Vec::new()) {
         Err(Trouble::Failed(why)) if there(&installed()) => {
+            let half = half();
             let other = "This change is done, but something else isn't: %s";
-            say(Kind::Warn, &t(other, &[&why]));
+            let still = "This change is done, but %s is still half set up";
+            let warning = match half.is_empty() {
+                true => t(other, &[&why]),
+                false => t(still, &[&listed(&half)]),
+            };
+            say(Kind::Warn, &warning);
         }
         done => done?,
     }

@@ -38,7 +38,7 @@ fn pressed(press: Press, label: &str, detail: &str) -> Button {
     }
 }
 
-fn button(press: Press, label: &str, detail: &str, value: &str) -> Entry {
+pub(crate) fn button(press: Press, label: &str, detail: &str, value: &str) -> Entry {
     Entry::Button(Button {
         value: t(value, &[]),
         ..pressed(press, label, detail)
@@ -83,6 +83,14 @@ fn containers() -> Vec<Entry> {
 }
 
 impl Store {
+    fn trouble(&self) -> Option<Entry> {
+        self.problem.as_deref().map(Entry::note)
+    }
+
+    fn told(&self, entries: Vec<Entry>) -> Vec<Entry> {
+        self.trouble().into_iter().chain(entries).collect()
+    }
+
     fn kits(&self, kits: &[Kit]) -> Vec<Entry> {
         grouped(kits.iter().map(|kit| self.kit_item(kit)))
     }
@@ -101,8 +109,8 @@ impl Store {
 
     fn debian(&self) -> Vec<Entry> {
         if self.debian.is_empty() {
-            let waiting = "Debian's list of apps isn't here yet. It comes with the next update of the packages";
-            return vec![Entry::note(&t(waiting, &[]))];
+            let waiting = "Debian's list of apps isn't on this computer yet";
+            return vec![button(Press::FetchDebian, "Fetch the list", waiting, "")];
         }
         let mut seen = HashSet::new();
         let mut found: Vec<_> = self
@@ -182,7 +190,8 @@ impl Store {
             )
         });
         let mut entries: Vec<Entry> = largest_first.into_iter().collect();
-        if items.is_empty() {
+        entries.extend(self.trouble());
+        if items.is_empty() && self.problem.is_none() {
             entries.push(Entry::note(&t("No app is installed", &[])));
         }
         entries.extend(items.into_iter().map(Entry::Item));
@@ -199,7 +208,11 @@ impl Store {
             )
         });
         let mut entries: Vec<Entry> = only_installed.into_iter().collect();
-        entries.extend(self.problem.as_deref().map(Entry::note));
+        entries.extend(self.trouble());
+        if self.problem.is_none() && !view.only_installed && !self.packages.listed() {
+            let waiting = "Only what's installed shows until then";
+            entries.push(button(Press::FetchDebian, "Fetch the list", waiting, ""));
+        }
         let all = self.packages.all.iter();
         let shown = all.filter(|found| found.installed || !view.only_installed);
         entries.extend(shown.map(|found| Entry::Item(self.package_item(found))));
@@ -208,13 +221,13 @@ impl Store {
 
     pub fn page(&self, page: Page, view: &View) -> Vec<Entry> {
         match page {
-            Page::Apps => grouped(self.apps.iter().map(|app| self.app_item(app))),
+            Page::Apps => self.told(grouped(self.apps.iter().map(|app| self.app_item(app)))),
             Page::Installed => self.owned(view),
-            Page::Debian => self.debian(),
+            Page::Debian => self.told(self.debian()),
             Page::Flathub => self.flathub(),
             Page::Packages => self.packages(view),
-            Page::Tools => self.tools(),
-            Page::Extras => self.kits(&EXTRAS),
+            Page::Tools => self.told(self.tools()),
+            Page::Extras => self.told(self.kits(&EXTRAS)),
             Page::Web => {
                 let add = button(
                     Press::AddSite,

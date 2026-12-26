@@ -3,16 +3,18 @@ use std::io;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
-use solanum_common::paths;
+use serde_json::Value;
 use solanum_common::status::Status;
 use solanum_common::words::t;
+use solanum_common::{log, paths};
 
-use crate::change::Change;
+use crate::change::{Act, Change};
 use crate::days::{clock, day, now};
 use crate::items::Entry;
 use crate::job::{Job, Named, Piece};
 
 const MOST: usize = 50;
+const LARGEST: u64 = 16 << 20;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -34,6 +36,10 @@ pub struct Did {
     pub notes: Vec<String>,
     #[serde(skip)]
     pub when: u64,
+    #[serde(skip)]
+    pub opens: String,
+    #[serde(skip)]
+    pub half: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -77,6 +83,8 @@ impl Did {
             why: String::new(),
             notes: Vec::new(),
             when: 0,
+            opens: String::new(),
+            half: false,
         }
     }
 
@@ -94,6 +102,8 @@ impl Did {
             why: piece.why().unwrap_or_default().to_string(),
             notes: piece.notes.clone(),
             when: 0,
+            opens: String::new(),
+            half: false,
         }
     }
 
@@ -129,6 +139,10 @@ impl Did {
     pub fn undone(&self) -> Option<Change> {
         let undone = matches!(self.outcome, Outcome::Failed | Outcome::NotRun);
         Change::parse(&self.change).filter(|_| undone)
+    }
+
+    pub(crate) fn installs(&self) -> Option<Change> {
+        Change::parse(&self.change).filter(|change| change.act == Act::Install)
     }
 
     pub fn again(&self) -> Option<String> {
@@ -184,18 +198,35 @@ pub fn entries(job: Option<&Job>, waiting: &[Named], past: &[Past]) -> Vec<Entry
         }
         entries.extend(past.all().map(Entry::Did));
     }
-    if entries.is_empty() {
-        let none = "Nothing has run yet. What you install and remove shows here, newest first";
-        if job.is_none_or(Job::over) {
-            entries.push(Entry::note(&t(none, &[])));
-        }
+    if entries.is_empty() && job.is_none_or(Job::over) {
+        entries.push(Entry::note(&nothing()));
     }
     entries
 }
 
+fn kept() -> Result<Vec<Past>, String> {
+    let text = match solanum_common::fs::read_text(&file(), LARGEST) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error.to_string()),
+    };
+    let all: Vec<Value> = serde_json::from_str(&text).map_err(|error| error.to_string())?;
+    let read = |one: Value| serde_json::from_value(one).ok();
+    Ok(all.into_iter().filter_map(read).collect())
+}
+
 pub fn read() -> Vec<Past> {
-    let data = fs::read(file()).unwrap_or_default();
-    serde_json::from_slice(&data).unwrap_or_default()
+    kept().unwrap_or_default()
+}
+
+pub fn nothing() -> String {
+    let none = match kept() {
+        Ok(_) => "Nothing has been installed or removed yet",
+        Err(_) => {
+            "The history can't be read. The next change begins a new one, and the old file stays beside it"
+        }
+    };
+    t(none, &[])
 }
 
 fn ended(job: &Job) -> Vec<Did> {
@@ -224,7 +255,12 @@ pub fn add(job: &Job) -> io::Result<()> {
     if job.pieces.is_empty() {
         return Ok(());
     }
-    let mut all = read();
+    let path = file();
+    let mut all = kept().unwrap_or_else(|why| {
+        log::warn(format_args!("{} can't be read: {why}", path.display()));
+        let _ = fs::rename(&path, path.with_extension("json.damaged"));
+        Vec::new()
+    });
     all.insert(
         0,
         Past {
@@ -233,7 +269,6 @@ pub fn add(job: &Job) -> io::Result<()> {
         },
     );
     all.truncate(MOST);
-    let path = file();
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)?;
     }

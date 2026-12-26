@@ -11,6 +11,7 @@ use crate::run::setting;
 use crate::{Done, Options};
 
 const FLATHUB: &str = "flathub";
+const DEBIAN: &str = "debian";
 
 pub fn engine(options: Options) -> Done {
     let using = engine::in_use();
@@ -77,6 +78,7 @@ pub fn sources(options: Options) -> Done {
 pub fn add(name: &str, options: Options) -> Done {
     let chosen = match name {
         FLATHUB => Setting::Flathub,
+        DEBIAN => Setting::Debian,
         name => Setting::Vendor(name.to_string()),
     };
     setting(&chosen, options)

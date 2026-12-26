@@ -47,9 +47,9 @@ pub(crate) fn open() -> Result<Opened, String> {
 }
 
 pub(crate) fn said(error: &Exception) -> String {
-    let text = error.what().replace(['\n', '\t'], " ");
-    let text = text.trim().trim_start_matches("E:").trim_end_matches(';');
-    text.trim().to_string()
+    let text = format!(";{}", error.what().replace(['\n', '\t'], " "));
+    let first = text.split(";E:").nth(1).unwrap_or(&text);
+    first.trim_matches(';').trim().to_string()
 }
 
 fn origin(version: &Version) -> String {

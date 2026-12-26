@@ -162,10 +162,13 @@ impl Desk {
     pub fn head(&self) -> (String, String) {
         let (title, help) = match self.page {
             page if !self.searching() => return (page.label(), page.help()),
-            Page::Packages => ("Search the packages", "The best matches, at most 200"),
+            Page::Packages => (
+                "Search the packages",
+                "Debian packages only, at most 200 of them",
+            ),
             _ => (
                 "Search",
-                "Apps first, then Flathub, then Debian packages, at most 200 of each",
+                "Apps first, then Debian packages, at most 200 of each",
             ),
         };
         (t(title, &[]), t(help, &[]))
@@ -210,6 +213,8 @@ impl Desk {
     pub fn output(&self, did: &Did) -> Vec<&str> {
         let undated = Did {
             when: 0,
+            opens: String::new(),
+            half: false,
             ..did.clone()
         };
         let ours = |job: &&Job| {

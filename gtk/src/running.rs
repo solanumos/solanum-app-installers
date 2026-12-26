@@ -6,7 +6,7 @@ use solanum_common::look::gtk::prelude::*;
 use solanum_common::status::Status;
 use solanum_common::words::t;
 
-use crate::row::{Found, caption, exact, going, say, typed};
+use crate::row::{Found, caption, exact, say, typed};
 
 const SHOWN: usize = 8;
 const PROMPT: &str = "$";
@@ -16,6 +16,7 @@ pub struct Running {
     pub stop: gtk::Button,
     found: Found,
     title: gtk::Label,
+    why: gtk::Label,
     percent: gtk::Label,
     bar: gtk::ProgressBar,
     log: gtk::Label,
@@ -36,10 +37,16 @@ impl Running {
     pub fn new() -> Running {
         let found = Found::new();
         found.root.set_valign(gtk::Align::Center);
-        let title = caption("", "label");
-        title.set_wrap(true);
-        title.set_wrap_mode(gtk::pango::WrapMode::WordChar);
-        title.set_hexpand(true);
+        let (title, why) = (caption("", "label"), caption("", "about"));
+        let text = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        text.add_css_class("text");
+        text.set_hexpand(true);
+        text.set_valign(gtk::Align::Center);
+        for label in [&title, &why] {
+            label.set_wrap(true);
+            label.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+            text.append(label);
+        }
         let percent = caption("", "detail");
         let stop = gtk::Button::with_label(&t("Stop", &[]));
         stop.add_css_class("flat");
@@ -47,7 +54,7 @@ impl Running {
         let head = gtk::Box::new(gtk::Orientation::Horizontal, 16);
         head.add_css_class("head");
         head.append(&found.root);
-        head.append(&title);
+        head.append(&text);
         head.append(&percent);
         head.append(&stop);
         let bar = gtk::ProgressBar::new();
@@ -61,26 +68,33 @@ impl Running {
         command.set_wrap(true);
         exact(&command);
         command.set_hexpand(true);
-        let again = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        again.append(&prompt);
-        again.append(&command);
-        again.set_direction(gtk::TextDirection::Ltr);
+        let typed_in = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        typed_in.append(&prompt);
+        typed_in.append(&command);
+        typed_in.set_direction(gtk::TextDirection::Ltr);
+        let heading = caption(&t("The same in a terminal", &[]), "heading");
+        heading.set_valign(gtk::Align::Center);
+        let again = gtk::Box::new(gtk::Orientation::Horizontal, 16);
+        again.add_css_class("again");
+        again.append(&heading);
+        again.append(&typed_in);
         [&log, &last, &prompt, &command].into_iter().for_each(typed);
         let output = gtk::Box::new(gtk::Orientation::Vertical, 0);
         output.add_css_class("output");
         output.append(&log);
         output.append(&last);
-        output.append(&again);
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
         root.add_css_class("job");
         root.append(&head);
         root.append(&bar);
         root.append(&output);
+        root.append(&again);
         Running {
             root,
             stop,
             found,
             title,
+            why,
             percent,
             bar,
             log,
@@ -116,8 +130,11 @@ impl Running {
         say(&self.last, &last);
         let command = job.command().filter(|_| job.over());
         self.again.set_visible(command.is_some());
-        self.output
-            .set_visible(command.is_some() || !last.is_empty());
+        self.output.set_visible(!last.is_empty());
+        match job.ok() {
+            true => self.last.add_css_class("soft"),
+            false => self.last.remove_css_class("soft"),
+        }
         self.command.set_text(&command.unwrap_or_default());
     }
 
@@ -127,12 +144,14 @@ impl Running {
             false if job.pieces.is_empty() => (Status::Running, job.doing()),
             false => (Status::Running, job.title()),
         };
+        let why = job.why().unwrap_or_default();
         self.found.show(status);
-        match going(status) {
-            true => self.found.root.add_css_class("going"),
-            false => self.found.root.remove_css_class("going"),
-        }
+        self.found.root.set_valign(match why.is_empty() {
+            true => gtk::Align::Center,
+            false => gtk::Align::Start,
+        });
         self.title.set_text(&title);
+        say(&self.why, why);
         let waits = job.stopping && !job.over();
         let stop = if waits { "Stopping" } else { "Stop" };
         self.stop.set_label(&t(stop, &[]));
@@ -142,7 +161,11 @@ impl Running {
         self.say(job);
         if self.working.replace(!job.over()) && job.over() && self.root.is_mapped() {
             let how = gtk::AccessibleAnnouncementPriority::High;
-            self.root.announce(&title, how);
+            let told = match why.is_empty() {
+                true => title,
+                false => format!("{title}. {why}"),
+            };
+            self.root.announce(&told, how);
         }
     }
 }

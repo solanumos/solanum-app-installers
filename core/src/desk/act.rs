@@ -8,6 +8,7 @@ use crate::change::{Act, Change};
 use crate::items::Entry;
 use crate::job::Named;
 use crate::model::Ask;
+use crate::pages::Page;
 use crate::preview::{Preview, go, sum, whole};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,6 +107,10 @@ impl Desk {
             }
             Does::LargestFirst(on) => {
                 self.view.largest_first = on;
+                return vec![Shows::Load];
+            }
+            Does::SearchAll => {
+                self.page = Page::Apps;
                 return vec![Shows::Load];
             }
             Does::AddSite => return vec![Shows::Form],
@@ -209,7 +214,7 @@ impl Desk {
     }
 
     pub fn close(&mut self) -> Vec<Shows> {
-        if !self.model.working() {
+        if !self.model.busy() {
             return vec![Shows::End];
         }
         if self.leaving {
@@ -227,6 +232,7 @@ impl Desk {
 
     fn leave(&mut self) -> Vec<Shows> {
         self.leaving = true;
+        self.model.leave(true);
         let mut shows = self.stop();
         shows.push(Shows::Hide);
         shows.extend(self.ended());
@@ -235,9 +241,10 @@ impl Desk {
 
     pub fn stay(&mut self) {
         self.leaving = false;
+        self.model.leave(false);
     }
 
     pub(super) fn ended(&self) -> Option<Shows> {
-        (self.leaving && !self.model.working()).then_some(Shows::End)
+        (self.leaving && !self.model.busy()).then_some(Shows::End)
     }
 }

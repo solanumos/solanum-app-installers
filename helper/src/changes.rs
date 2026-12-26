@@ -13,10 +13,11 @@ use solanum_common::log;
 use solanum_common::privilege::{Call, FAILED, REFUSED};
 use solanum_common::words::t;
 
+use crate::awake::Awake;
 use crate::packages::{self, Versions};
 use crate::person::Person;
 use crate::work::{Done, Work, agreed, apt_free, ending, hold, say};
-use crate::{apply, sources, trust, vendors};
+use crate::{apply, repair, sources, steam, trust, vendors};
 
 const PASS: &str = "PASS";
 const FAIL: &str = "FAIL";
@@ -84,6 +85,7 @@ fn told(work: &Work, mut preview: Preview, said: &mut Vec<String>) -> Result<boo
             return Err(refusal(&refused).into());
         }
     }
+    preview.missing.clear();
     if !said.is_empty() {
         preview.vendors.clear();
     }
@@ -111,13 +113,14 @@ fn known(all: &[Asked], has: &Versions) -> Result<(), Trouble> {
         true => Vec::new(),
         false => unoffered(&names)?,
     };
-    match unknown.is_empty() {
-        true => Ok(()),
-        false => Err(Trouble::Failed(t(
-            "apt has no package named %s, so nothing changed",
-            &[&listed(&unknown)],
-        ))),
-    }
+    let none = match packages::fresh() {
+        _ if unknown.is_empty() => return Ok(()),
+        true => "Debian's lists don't have %s, so nothing changed",
+        false => {
+            "The lists on this computer don't have %s, and new ones can't be fetched. Check the network, then try again"
+        }
+    };
+    Err(Trouble::Failed(t(none, &[&listed(&unknown)])))
 }
 
 fn ready(work: &Work, all: &[Asked]) -> Result<Held, Trouble> {
@@ -126,6 +129,7 @@ fn ready(work: &Work, all: &[Asked]) -> Result<Held, Trouble> {
         return Ok(held);
     }
     apt_free()?;
+    repair::finish(work)?;
     let mut said = Vec::new();
     let whole = match previewed(all) {
         Ok(preview) => told(work, preview, &mut said)?,
@@ -180,22 +184,30 @@ fn each(work: &Work, all: &[Asked]) -> Done {
         }
         work.change(at);
         rule(asked);
+        let had = steam::there();
         let done = match asked.change.act {
             Act::Install => apply::install(work, asked),
             Act::Remove => apply::remove(work, asked),
         };
+        if !had && steam::there() {
+            steam::leave_out();
+        }
         match done {
             Ok(()) => {
                 work.settle();
                 work.progress(&asked.parts.name, 100);
                 result(asked, PASS);
             }
-            Err(Trouble::Stopped) if !work.begun() => return left(&all[at..], stop::CODE),
+            Err(Trouble::Stopped) if !work.changed() => return left(&all[at..], stop::CODE),
             Err(trouble) => {
+                let (why, code) = match trouble {
+                    Trouble::Stopped => (t("It was stopped before it was done", &[]), stop::CODE),
+                    Trouble::Failed(why) => (why, FAILED),
+                };
                 work.settle();
-                say(Kind::Fail, &trouble.to_string());
+                say(Kind::Fail, &why);
                 result(asked, FAIL);
-                return left(&all[at + 1..], FAILED);
+                return left(&all[at + 1..], code);
             }
         }
     }
@@ -215,7 +227,10 @@ pub fn run(call: &Call) -> Done {
     let work = Work::new(person, all.len());
     let ready = ready(&work, &all);
     let done = match &ready {
-        Ok(_) => each(&work, &all),
+        Ok(_) => {
+            let _awake = Awake::keep();
+            each(&work, &all)
+        }
         Err(Trouble::Stopped) => {
             say(Kind::Skip, &t("Stopped, nothing changed", &[]));
             left(&all, stop::CODE)

@@ -121,17 +121,19 @@ pub fn add(name: &str) -> Result<bool, Trouble> {
     Ok(true)
 }
 
-pub fn settle() {
+pub fn settle() -> bool {
     let (fine, said) = printed();
     if fine {
-        return;
+        return false;
     }
     let lines: Vec<String> = said.lines().map(str::to_string).collect();
-    for name in rejected(&lines) {
-        forget(&name);
-        let twice = "%s brought its repository along, so the one added here is taken out";
-        say(Kind::Note, &t(twice, &[&name]));
+    let twice = rejected(&lines);
+    for name in &twice {
+        forget(name);
+        let brought = "%s brought its repository along, so the one added here is taken out";
+        say(Kind::Note, &t(brought, &[name]));
     }
+    !twice.is_empty()
 }
 
 fn used(name: &str, has: &Versions) -> bool {

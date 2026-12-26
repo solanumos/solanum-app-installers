@@ -505,6 +505,9 @@ impl Window {
             false => page.label(),
         };
         self.list.name(&label);
+        if searching && focus && self.list.first().is_none() {
+            self.frame.find();
+        }
     }
 
     pub fn hint(&self) {
@@ -523,6 +526,10 @@ impl Window {
             }
             _ if self.frame.typing() => match self.list.first() {
                 Some(_) => vec![("Down", t("results", &[]))],
+                None if self.lone.entry().is_some() => {
+                    let word = self.lone.button.label().unwrap_or_default();
+                    vec![("Down", keys::small(&word))]
+                }
                 None => Vec::new(),
             },
             _ if self.list.held() => {
@@ -541,8 +548,17 @@ impl Window {
             _ if focus.as_ref().is_some_and(|focus| focus.is::<gtk::Label>()) => {
                 vec![("Ctrl C", t("copy", &[]))]
             }
-            _ if focus.is_some() => vec![("Enter", t("press", &[]))],
-            _ => Vec::new(),
+            _ => match focus.and_downcast::<gtk::Button>() {
+                Some(button) => {
+                    let word = match button.label() {
+                        Some(label) => keys::small(&label),
+                        None if button.has_css_class("link") => t("open", &[]),
+                        None => t("next screenshot", &[]),
+                    };
+                    vec![("Enter", word)]
+                }
+                None => Vec::new(),
+            },
         };
         let told = entry.is_some_and(|entry| !matches!(entry, Entry::Did(_)));
         match self.list.held() {

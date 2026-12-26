@@ -1,7 +1,13 @@
+use std::collections::HashSet;
+
 use solanum_common::words::t;
 
-use crate::items::{Entry, Item};
+use crate::appstream::Described;
+use crate::catalogue::App;
+use crate::items::{Entry, Item, Press};
 use crate::kits::{EXTRAS, TOOLS};
+use crate::lists::button;
+use crate::packages::Package;
 use crate::store::Store;
 
 pub const MOST: usize = 200;
@@ -49,14 +55,22 @@ fn section(heading: &str, items: Vec<Item>, none: Option<&str>) -> Vec<Entry> {
 }
 
 impl Store {
-    fn found_apps(&self, words: &[String]) -> Vec<Item> {
+    fn found_apps(&self, words: &[String]) -> Vec<&App> {
         best(self.apps.iter().map(|app| {
-            let more = format!("{} {}", app.id, app.group_label()).to_lowercase();
+            let about = self.about(app);
+            let more = format!("{} {} {about}", app.id, app.group_label()).to_lowercase();
             (score(&app.name.to_lowercase(), &more, words), app)
         }))
-        .into_iter()
-        .map(|app| self.app_item(app))
-        .collect()
+    }
+
+    fn found_debian(&self, words: &[String], shown: &HashSet<&str>) -> Vec<&Described> {
+        let mut seen = shown.clone();
+        let mut pool = self.debian.iter().collect::<Vec<_>>();
+        pool.retain(|app| seen.insert(&app.package));
+        best(pool.into_iter().map(|app| {
+            let more = format!("{} {}", app.package, app.summary).to_lowercase();
+            (score(&app.name.to_lowercase(), &more, words), app)
+        }))
     }
 
     fn found_kits(&self, words: &[String]) -> Vec<Item> {
@@ -79,14 +93,12 @@ impl Store {
         .collect()
     }
 
-    pub fn found_packages(&self, text: &str, only_installed: bool) -> Vec<Item> {
-        let words = words(text);
-        let pool = self.packages.all.iter();
-        let pool = pool.filter(|package| package.installed || !only_installed);
+    fn found_packages(&self, words: &[String], wanted: impl Fn(&Package) -> bool) -> Vec<Item> {
+        let pool = self.packages.all.iter().filter(|package| wanted(package));
         best(pool.map(|package| {
-            let name = score(&package.name, "", &words);
+            let name = score(&package.name, "", words);
             let score =
-                name.or_else(|| score(&package.name, &package.summary.to_lowercase(), &words));
+                name.or_else(|| score(&package.name, &package.summary.to_lowercase(), words));
             (score, package)
         }))
         .into_iter()
@@ -99,12 +111,29 @@ impl Store {
         if words.is_empty() {
             return Vec::new();
         }
-        let packages = self.found_packages(text, false);
+        let apps = self.found_apps(&words);
+        let mut shown: HashSet<&str> = HashSet::new();
+        shown.extend(
+            apps.iter()
+                .filter_map(|app| app.packages.first())
+                .map(String::as_str),
+        );
+        let debian = self.found_debian(&words, &shown);
+        shown.extend(debian.iter().map(|app| app.package.as_str()));
+        let packages = self.found_packages(&words, |found| !shown.contains(found.name.as_str()));
         let mut entries = section(
             "Apps",
-            self.found_apps(&words),
+            apps.into_iter().map(|app| self.app_item(app)).collect(),
             Some("None of Solanum's picks matches"),
         );
+        entries.extend(section(
+            "Debian apps",
+            debian
+                .into_iter()
+                .map(|app| self.debian_item(app))
+                .collect(),
+            None,
+        ));
         entries.extend(section(
             "Dev tools and extras",
             self.found_kits(&words),
@@ -121,21 +150,24 @@ impl Store {
         entries.extend(section(
             "Debian packages",
             packages,
-            Some("No package matches"),
+            Some("No package matches").filter(|_| shown.is_empty()),
         ));
         entries
     }
 
     pub fn search_packages(&self, text: &str, only_installed: bool) -> Vec<Entry> {
-        let found = self.found_packages(text, only_installed);
+        let found = self.found_packages(&words(text), |found| found.installed || !only_installed);
         if found.is_empty() {
-            let none = match only_installed {
-                true => "No package you have matches. Try fewer words",
-                false => {
-                    "No package matches. Try fewer words, or search from another page for apps and Flathub too"
+            return vec![match only_installed {
+                true => {
+                    let none = "No package you have matches";
+                    button(Press::AllPackages, "Show all packages", none, "")
                 }
-            };
-            return vec![Entry::note(&t(none, &[]))];
+                false => {
+                    let none = "No Debian package matches these words";
+                    button(Press::SearchAll, "Search everywhere", none, "")
+                }
+            }];
         }
         found.into_iter().map(Entry::Item).collect()
     }

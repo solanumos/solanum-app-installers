@@ -44,6 +44,10 @@ fn note(release: &Release) {
     keep(&name.to_string_lossy(), &format!("{}\n", release.version));
 }
 
+fn begun(release: &Release) {
+    keep(&record(&release.name).to_string_lossy(), "\n");
+}
+
 fn unwritten(path: &Path) -> impl Fn(io::Error) -> Trouble {
     move |error| Trouble::Failed(t("%s can't be written: %s", &[&path.display(), &error]))
 }
@@ -85,6 +89,7 @@ fn unpacked(work: &Work, release: &Release, target: &Path) -> Result<(), Trouble
         .arg(&part);
     let failed = t("%s can't be unpacked", &[&release.name]);
     let done = work.run(&mut tar, UNPACKING, &failed).and_then(|()| {
+        begun(release);
         only(&part)
             .and_then(|folder| clear(target).and_then(|()| fs::rename(folder, target)))
             .map_err(unwritten(target))
@@ -144,6 +149,7 @@ pub fn kind(work: &Work) -> Result<(), Trouble> {
     }
     let file = pinned::fetched(work, &release)?;
     work.begin();
+    begun(&release);
     fs::create_dir_all(path.parent().unwrap_or(Path::new("/")))
         .and_then(|()| fs::read(&file))
         .and_then(|data| solanum_common::fs::install(path, &data, 0o755))
