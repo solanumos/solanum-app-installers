@@ -72,7 +72,7 @@ impl Running {
         typed_in.append(&prompt);
         typed_in.append(&command);
         typed_in.set_direction(gtk::TextDirection::Ltr);
-        let heading = caption(&t("In a terminal", &[]), "heading");
+        let heading = caption(&t("The same in a terminal", &[]), "heading");
         heading.set_valign(gtk::Align::Center);
         let again = gtk::Box::new(gtk::Orientation::Horizontal, 16);
         again.add_css_class("again");
